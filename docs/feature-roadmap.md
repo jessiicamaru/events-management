@@ -6,10 +6,11 @@ without re-deriving it. Ordered by value ÷ effort within each section, not by e
 **Last updated:** 2026-09-28 · **Status key:** 🟢 done · 🟡 in progress · ⚪ not started
 
 **AI: one assistant, nothing else.** A chat assistant that reads the user's calendar and
-proposes new sessions — which the user adds with one tap, and can undo — is in place (see *The
-assistant* in `CLAUDE.md`); moving and deleting through it are not built yet. Everything
-below still stands on its own: each "smart" item is a SQL aggregate or a small heuristic over
-data the app already stores, and none of it waits for the assistant.
+proposes changes to it — new sessions, or moving or deleting one session — which the user
+applies with one tap is in place (see *The assistant* in `CLAUDE.md`); changing a whole series
+through it is not built. Everything below still stands on its own: each "smart" item is a
+SQL aggregate or a small heuristic over data the app already stores, and none of it waits for
+the assistant.
 
 ---
 

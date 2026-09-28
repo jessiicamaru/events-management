@@ -203,6 +203,81 @@ namespace HabitTracker.Application.Tests.Features.Assistant
             result.Proposals.Should().ContainSingle().Which.ToolCallId.Should().Be("new-call");
         }
 
+        // ── A card that was never made ───────────────────────────────────────────────────
+
+        /// <summary>A propose tool that records a proposal under its call, as the real ones do.</summary>
+        private RecordingTool Proposer(string name = "propose_change") => new(name, (context, _) =>
+        {
+            _repository.Proposals.Add(new AssistantProposal
+            {
+                ConversationId = context.ConversationId, ToolCallId = context.ToolCallId, UserId = context.UserId,
+            });
+            return ToolResult.Ok(new { proposalId = Guid.NewGuid() });
+        });
+
+        private Task<AssistantTurnResult> SendWith(RecordingTool proposer, string text = "bỏ buổi gym ngày kia đi") =>
+            new AssistantHarness(_model, _repository, new IAssistantTool[] { _events, proposer }, new NoAssistantProgress(), _options, _clock)
+                .RunTurnAsync(UserId, _conversation.Id, text, CancellationToken.None);
+
+        [Fact]
+        public async Task RunTurn_ShouldNotLetAReplyClaimACardNoToolMade_AndAskTheModelOnceMore()
+        {
+            var proposer = Proposer();
+            _model.CallsTools(Call("get_events"))
+                .Replies("Mình đã tạo thẻ xoá buổi Gym, bạn bấm nút trên thẻ nhé.")
+                .CallsTools(Call("propose_change", id: "change-call"))
+                .Replies("Bấm nút trên thẻ để xoá buổi Gym nhé.");
+
+            var result = await SendWith(proposer);
+
+            proposer.Calls.Should().ContainSingle("the second try made the card");
+            result.Reply.Should().Be("Bấm nút trên thẻ để xoá buổi Gym nhé.");
+            result.Proposals.Should().ContainSingle().Which.ToolCallId.Should().Be("change-call");
+
+            var retry = _model.Requests[2].Messages;
+            retry[^2].Content.Should().Be("Mình đã tạo thẻ xoá buổi Gym, bạn bấm nút trên thẻ nhé.");
+            retry[^1].Content.Should().Be(AssistantPrompt.NoCardCorrection);
+
+            _repository.Messages.Select(m => m.Content).Should().NotContain(
+                new[] { "Mình đã tạo thẻ xoá buổi Gym, bạn bấm nút trên thẻ nhé.", AssistantPrompt.NoCardCorrection },
+                "neither the dropped reply nor the note is part of the conversation the user sees");
+            EveryStoredCallHasItsResult().Should().BeTrue();
+            _model.Requests[3].Messages.Select(m => m.Content).Should().NotContain(AssistantPrompt.NoCardCorrection,
+                "once the call is made the note has served its purpose");
+        }
+
+        [Fact]
+        public async Task RunTurn_ShouldAskOnlyOnce_AndKeepTheSecondReplyWhateverItSays()
+        {
+            _model.Replies("Mình đã tạo thẻ rồi.").Replies("Vẫn là thẻ đó nhé.");
+
+            var result = await SendWith(Proposer());
+
+            _model.Requests.Should().HaveCount(2);
+            result.Reply.Should().Be("Vẫn là thẻ đó nhé.");
+        }
+
+        [Fact]
+        public async Task RunTurn_ShouldLeaveAReplyAboutACardAlone_WhenThisTurnMadeOne()
+        {
+            _model.CallsTools(Call("propose_change")).Replies("Bấm nút trên thẻ nhé.");
+
+            var result = await SendWith(Proposer());
+
+            _model.Requests.Should().HaveCount(2);
+            result.Reply.Should().Be("Bấm nút trên thẻ nhé.");
+        }
+
+        [Theory]
+        [InlineData("Tap the button on the card.", true)]
+        [InlineData("Two cards are waiting below.", true)]
+        [InlineData("Bạn bấm nút trên thẻ nhé.", true)]
+        [InlineData("Your cardio sessions went well this week.", false)]
+        [InlineData("Mai bạn có buổi Gym lúc 17:00.", false)]
+        [InlineData(null, false)]
+        public void ClaimsACard_ShouldFindTheWordsThePromptUsesForACard(string? reply, bool expected) =>
+            AssistantPrompt.ClaimsACard(reply).Should().Be(expected);
+
         [Fact]
         public async Task RunTurn_ShouldReportProgressForEachTool()
         {

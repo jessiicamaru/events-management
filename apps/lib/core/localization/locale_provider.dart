@@ -1290,6 +1290,10 @@ class AppTranslations {
       AppLocale.en: 'Checking how your habits went…',
       AppLocale.vi: 'Đang xem bạn giữ thói quen thế nào…',
     },
+    'assistant_tool_running_propose_change': {
+      AppLocale.en: 'Preparing the change…',
+      AppLocale.vi: 'Đang chuẩn bị thay đổi…',
+    },
     'assistant_tool_running_propose_schedule': {
       AppLocale.en: 'Looking for free time…',
       AppLocale.vi: 'Đang tìm giờ trống…',
@@ -1305,6 +1309,10 @@ class AppTranslations {
     'assistant_tool_done_get_habit_stats': {
       AppLocale.en: 'Checked how your habits went',
       AppLocale.vi: 'Đã xem tiến độ thói quen',
+    },
+    'assistant_tool_done_propose_change': {
+      AppLocale.en: 'Prepared a change for you',
+      AppLocale.vi: 'Đã chuẩn bị thay đổi',
     },
     'assistant_tool_done_propose_schedule': {
       AppLocale.en: 'Found times for you',
@@ -1390,8 +1398,12 @@ class AppTranslations {
       AppLocale.vi: 'Một số buổi đã có tiến độ của bạn nên không hoàn tác ở đây được. Hãy xoá trực tiếp trong lịch.',
     },
     'assistant_error_proposal_refused': {
-      AppLocale.en: 'Could not add it to your calendar.',
-      AppLocale.vi: 'Không thêm được vào lịch.',
+      AppLocale.en: 'Your calendar did not accept this change.',
+      AppLocale.vi: 'Lịch không nhận thay đổi này.',
+    },
+    'assistant_error_proposal_stale': {
+      AppLocale.en: 'That session has changed since this was suggested. Ask again for a fresh suggestion.',
+      AppLocale.vi: 'Buổi này đã thay đổi sau khi được đề xuất. Hãy hỏi lại để có đề xuất mới.',
     },
     'assistant_proposal_every_day': {AppLocale.en: 'Every day', AppLocale.vi: 'Hằng ngày'},
     'assistant_proposal_from': {AppLocale.en: 'Starts {date}', AppLocale.vi: 'Bắt đầu {date}'},
@@ -1411,6 +1423,21 @@ class AppTranslations {
     'assistant_proposal_undo': {AppLocale.en: 'Undo', AppLocale.vi: 'Hoàn tác'},
     'assistant_proposal_dismissed': {AppLocale.en: 'Dismissed', AppLocale.vi: 'Đã bỏ qua'},
     'assistant_proposal_undone': {AppLocale.en: 'Taken back', AppLocale.vi: 'Đã hoàn tác'},
+    'assistant_proposal_move_from': {AppLocale.en: 'From {when}', AppLocale.vi: 'Từ {when}'},
+    'assistant_proposal_move_to': {AppLocale.en: 'To {when}', AppLocale.vi: 'Sang {when}'},
+    'assistant_proposal_move_free': {AppLocale.en: 'Nothing else at that time', AppLocale.vi: 'Giờ đó đang trống'},
+    'assistant_proposal_move_clashes': {AppLocale.en: 'Clashes with {titles}', AppLocale.vi: 'Trùng với {titles}'},
+    'assistant_proposal_delete_warning': {
+      AppLocale.en: 'Only this session. Cannot be undone from here',
+      AppLocale.vi: 'Chỉ buổi này. Không hoàn tác được từ đây',
+    },
+    'assistant_proposal_move': {AppLocale.en: 'Move', AppLocale.vi: 'Dời lịch'},
+    'assistant_proposal_delete': {AppLocale.en: 'Delete', AppLocale.vi: 'Xoá buổi này'},
+    'assistant_proposal_keep': {AppLocale.en: 'Keep it', AppLocale.vi: 'Giữ lại'},
+    'assistant_proposal_moved': {AppLocale.en: 'Moved', AppLocale.vi: 'Đã dời'},
+    'assistant_proposal_deleted': {AppLocale.en: 'Deleted', AppLocale.vi: 'Đã xoá'},
+    'assistant_proposal_kept': {AppLocale.en: 'Kept', AppLocale.vi: 'Đã giữ lại'},
+    'assistant_proposal_moved_back': {AppLocale.en: 'Moved back', AppLocale.vi: 'Đã dời lại như cũ'},
     'assistant_day_1': {AppLocale.en: 'Mon', AppLocale.vi: 'T2'},
     'assistant_day_2': {AppLocale.en: 'Tue', AppLocale.vi: 'T3'},
     'assistant_day_3': {AppLocale.en: 'Wed', AppLocale.vi: 'T4'},

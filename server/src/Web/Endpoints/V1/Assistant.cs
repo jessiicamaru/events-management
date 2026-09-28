@@ -133,7 +133,8 @@ public class Assistant : EndpointGroupBase
     /// <summary>
     /// 409 when the card is out of date (already added, dismissed or undone), with the proposal
     /// as it now stands so the app can redraw it; 409 titled HasActivity when undo would delete
-    /// days the user has already worked on; 422 when the event could not be created.
+    /// days the user has already worked on; 409 titled Stale when the session to move or delete
+    /// has changed since; 422 when the calendar refused the change (or a delete is undone).
     /// </summary>
     private static async Task<Results<Ok<AssistantProposalDto>, NotFound, Conflict<AssistantProposalDto>, ProblemHttpResult, UnauthorizedHttpResult>> RunProposalAction(
         ClaimsPrincipal user, Func<string, Task<ProposalActionResult>> action)
@@ -147,7 +148,8 @@ public class Assistant : EndpointGroupBase
             ProposalActionOutcome.Done => TypedResults.Ok(result.Proposal!),
             ProposalActionOutcome.NotFound => TypedResults.NotFound(),
             ProposalActionOutcome.AlreadyResolved => TypedResults.Conflict(result.Proposal!),
-            ProposalActionOutcome.HasActivity => TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, title: result.Outcome.ToString()),
+            ProposalActionOutcome.HasActivity or ProposalActionOutcome.Stale =>
+                TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, title: result.Outcome.ToString()),
             _ => TypedResults.Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: result.Outcome.ToString()),
         };
     }

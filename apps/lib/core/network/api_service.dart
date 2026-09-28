@@ -445,6 +445,10 @@ class ApiService {
   /// Takes back an added proposal. Refused once a day of it holds the user's own work.
   Future<AssistantProposal> undoAssistantProposal(String proposalId) => _proposalAction(proposalId, 'undo');
 
+  /// The title of the 409 problem that says a session to move or delete changed since
+  /// (`ProposalActionOutcome.Stale` on the server); any other 409 problem is HasActivity.
+  static const String _staleProposal = 'Stale';
+
   /// A 409 carrying the proposal means the card was out of date — already added, dismissed or
   /// undone, perhaps from another device. That is not an error: the card redraws from it.
   Future<AssistantProposal> _proposalAction(String proposalId, String action) async {
@@ -456,7 +460,10 @@ class ApiService {
       if (e.response?.statusCode == 409 && body is Map<String, dynamic> && body['id'] != null) {
         return AssistantProposal.fromJson(body);
       }
-      if (e.response?.statusCode == 409) throw const AssistantException(AssistantFailure.proposalHasActivity);
+      if (e.response?.statusCode == 409) {
+        final stale = body is Map<String, dynamic> && body['title'] == _staleProposal;
+        throw AssistantException(stale ? AssistantFailure.proposalStale : AssistantFailure.proposalHasActivity);
+      }
       if (e.response?.statusCode == 422) throw const AssistantException(AssistantFailure.proposalRefused);
       throw AssistantException(assistantFailureOf(e));
     }

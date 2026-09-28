@@ -116,8 +116,27 @@ class AssistantProposalConflict {
   final String title;
 }
 
-/// A repeating session the assistant suggested, waiting for the user's tap. Nothing is on
-/// the calendar until [status] is [AssistantProposalStatus.applied].
+/// What applying a proposal does.
+enum AssistantProposalKind {
+  /// A new repeating session.
+  create,
+
+  /// One session to another time; can be undone.
+  move,
+
+  /// One session off the calendar; cannot be undone from the card.
+  delete;
+
+  static AssistantProposalKind parse(String? value) => switch (value) {
+        'move' => AssistantProposalKind.move,
+        'delete' => AssistantProposalKind.delete,
+        _ => AssistantProposalKind.create,
+      };
+}
+
+/// A change the assistant suggested — a new repeating session, or moving or deleting one
+/// session — waiting for the user's tap. The calendar is untouched until [status] is
+/// [AssistantProposalStatus.applied].
 class AssistantProposal {
   const AssistantProposal({
     required this.id,
@@ -129,39 +148,58 @@ class AssistantProposal {
     required this.firstDate,
     this.conflicts = const [],
     this.habitName,
+    this.kind = AssistantProposalKind.create,
+    this.fromDate,
+    this.fromStart,
+    this.fromEnd,
   });
 
   final String id;
   final AssistantProposalStatus status;
+  final AssistantProposalKind kind;
   final String title;
 
-  /// "HH:mm", local.
+  /// "HH:mm", local. For a move, the new time; for a delete, the session's own.
   final String start;
   final String end;
 
-  /// 1 = Monday … 7 = Sunday.
+  /// 1 = Monday … 7 = Sunday. Empty for a move or delete, which are one session.
   final List<int> days;
+
+  /// The first day of a new session, the new day of a move, the day of a delete.
   final DateTime firstDate;
   final List<AssistantProposalConflict> conflicts;
 
-  /// The existing habit it joins; null when adding it creates a new habit.
+  /// The habit it belongs to; for a create, null when adding it makes a new habit.
   final String? habitName;
 
+  /// For a move, where the session was: its day and "HH:mm" times.
+  final DateTime? fromDate;
+  final String? fromStart;
+  final String? fromEnd;
+
   bool get everyDay => days.length == DateTime.daysPerWeek;
+
+  /// A delete cannot be taken back from the card.
+  bool get canUndo => kind != AssistantProposalKind.delete;
 
   factory AssistantProposal.fromJson(Map<String, dynamic> json) => AssistantProposal(
         id: json['id'] as String,
         status: AssistantProposalStatus.parse(json['status'] as String?),
+        kind: AssistantProposalKind.parse(json['kind'] as String?),
         title: json['title'] as String,
         start: json['start'] as String,
         end: json['end'] as String,
-        days: (json['days'] as List).cast<int>(),
+        days: (json['days'] as List? ?? const []).cast<int>(),
         firstDate: DateTime.parse(json['firstDate'] as String),
         conflicts: [
           for (final c in (json['conflicts'] as List? ?? const []).cast<Map<String, dynamic>>())
             AssistantProposalConflict(date: DateTime.parse(c['date'] as String), title: c['title'] as String),
         ],
         habitName: json['habitName'] as String?,
+        fromDate: json['fromDate'] == null ? null : DateTime.parse(json['fromDate'] as String),
+        fromStart: json['fromStart'] as String?,
+        fromEnd: json['fromEnd'] as String?,
       );
 
   static List<AssistantProposal> listFromJson(Object? value) => [
@@ -192,8 +230,11 @@ enum AssistantFailure {
   /// Undo refused: a day of the added event already holds the user's own work.
   proposalHasActivity,
 
-  /// The server could not add the proposal, e.g. its category is no longer the user's.
+  /// The calendar refused the change, e.g. its category is no longer the user's.
   proposalRefused,
+
+  /// The session to move or delete changed since the proposal was made (409 titled Stale).
+  proposalStale,
 
   unknown,
 }

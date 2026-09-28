@@ -13,6 +13,7 @@ abstract final class AssistantLabels {
     'get_stats',
     'get_habit_stats',
     'propose_schedule',
+    'propose_change',
   };
 
   /// While [tool] runs: "Looking at your calendar…". Null [tool] means the model itself.
@@ -37,6 +38,7 @@ abstract final class AssistantLabels {
         AssistantFailure.network => 'assistant_error_network',
         AssistantFailure.proposalHasActivity => 'assistant_error_proposal_has_activity',
         AssistantFailure.proposalRefused => 'assistant_error_proposal_refused',
+        AssistantFailure.proposalStale => 'assistant_error_proposal_stale',
         AssistantFailure.unknown => 'assistant_error_unknown',
       });
 

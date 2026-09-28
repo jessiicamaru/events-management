@@ -167,6 +167,8 @@ namespace HabitTracker.Infrastructure.Data
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.UserId).IsRequired();
                 entity.Property(e => e.Status).IsRequired().HasMaxLength(16);
+                // Rows written before moves and deletes existed are all creates.
+                entity.Property(e => e.Kind).IsRequired().HasMaxLength(16).HasDefaultValue(AssistantProposalKind.Create);
                 entity.Property(e => e.ToolCallId).IsRequired().HasMaxLength(128);
                 entity.HasOne(e => e.Conversation)
                       .WithMany()

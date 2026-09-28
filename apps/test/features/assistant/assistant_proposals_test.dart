@@ -25,7 +25,54 @@ void main() {
         expect(AssistantLabels.done(t, tool), isNot(contains(tool)), reason: '$locale done $tool');
       }
     }
-    expect(AssistantLabels.knownTools, containsAll(['get_habit_stats', 'propose_schedule']));
+    expect(AssistantLabels.knownTools, containsAll(['get_habit_stats', 'propose_schedule', 'propose_change']));
+  });
+
+  group('reading a proposal', () {
+    test('a move carries where the session was', () {
+      final p = AssistantProposal.fromJson({
+        'id': 'm1',
+        'status': 'pending',
+        'kind': 'move',
+        'title': 'Chạy bộ',
+        'start': '19:00',
+        'end': '19:45',
+        'days': <int>[],
+        'firstDate': '2026-09-29',
+        'conflicts': [
+          {'date': '2026-09-29', 'title': 'Gym'},
+        ],
+        'habitName': 'Chạy bộ',
+        'fromDate': '2026-09-29',
+        'fromStart': '18:00',
+        'fromEnd': '18:45',
+      });
+
+      expect(p.kind, AssistantProposalKind.move);
+      expect(p.fromDate, DateTime(2026, 9, 29));
+      expect(p.fromStart, '18:00');
+      expect(p.canUndo, isTrue);
+      expect(p.conflicts.single.title, 'Gym');
+    });
+
+    test('one saved before moves existed has no kind, and is a create', () {
+      final p = AssistantProposal.fromJson({
+        'id': 'p1',
+        'status': 'applied',
+        'title': 'Chạy bộ',
+        'start': '05:00',
+        'end': '05:45',
+        'days': [1, 2, 3, 4, 5, 6, 7],
+        'firstDate': '2026-09-29',
+      });
+
+      expect(p.kind, AssistantProposalKind.create);
+      expect(p.fromDate, isNull);
+    });
+
+    test('a delete cannot be taken back from the card', () {
+      expect(FakeAssistantApi.delete().canUndo, isFalse);
+    });
   });
 
   group('placeProposals', () {
@@ -198,6 +245,64 @@ void main() {
 
       expect(find.textContaining('cannot be undone here'), findsOneWidget);
       expect(find.text('Added to your calendar'), findsOneWidget);
+    });
+
+    testWidgets('a move shows where the session goes, and the card can move it back', (tester) async {
+      await openWithProposal(tester, proposal: FakeAssistantApi.move());
+
+      expect(find.text('From Tue 29/09 · 18:00–18:45'), findsOneWidget);
+      expect(find.text('To Tue 29/09 · 19:00–19:45'), findsOneWidget);
+      expect(find.text('Nothing else at that time'), findsOneWidget);
+      expect(find.text('Add to calendar'), findsNothing);
+
+      await tester.tap(find.text('Move'));
+      await tester.pumpAndSettle();
+
+      expect(api.proposalActions, ['apply:m1']);
+      expect(find.text('Moved'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+
+      expect(api.proposalActions, ['apply:m1', 'undo:m1']);
+      expect(find.text('Moved back'), findsOneWidget);
+    });
+
+    testWidgets('a delete warns that it is final, and offers no undo once done', (tester) async {
+      await openWithProposal(tester, proposal: FakeAssistantApi.delete());
+
+      expect(find.text('Wed 30/09 · 18:00–19:00'), findsOneWidget);
+      expect(find.text('Only this session. Cannot be undone from here'), findsOneWidget);
+      expect(find.widgetWithText(ShadButton, 'Delete'), findsOneWidget);
+
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+
+      expect(api.proposalActions, ['apply:d1']);
+      expect(find.text('Deleted'), findsOneWidget);
+      expect(find.text('Undo'), findsNothing);
+    });
+
+    testWidgets('keeping a session instead of deleting it says so', (tester) async {
+      await openWithProposal(tester, proposal: FakeAssistantApi.delete());
+
+      await tester.tap(find.text('Keep it'));
+      await tester.pumpAndSettle();
+
+      expect(api.proposalActions, ['dismiss:d1']);
+      expect(find.text('Kept'), findsOneWidget);
+      expect(find.text('Delete'), findsNothing);
+    });
+
+    testWidgets('explains a session that changed since, and leaves the card as it was', (tester) async {
+      await openWithProposal(tester, proposal: FakeAssistantApi.move());
+      api.failNextProposalAction = AssistantFailure.proposalStale;
+
+      await tester.tap(find.text('Move'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('has changed since this was suggested'), findsOneWidget);
+      expect(find.text('Move'), findsOneWidget);
     });
 
     testWidgets('a second tap while the first is on its way does nothing', (tester) async {
