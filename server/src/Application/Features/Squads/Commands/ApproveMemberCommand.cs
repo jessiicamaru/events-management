@@ -18,10 +18,12 @@ namespace HabitTracker.Application.Features.Squads.Commands
     public class ApproveMemberCommandHandler : IRequestHandler<ApproveMemberCommand>
     {
         private readonly ISquadRepository _repository;
+        private readonly TimeProvider _clock;
 
-        public ApproveMemberCommandHandler(ISquadRepository repository)
+        public ApproveMemberCommandHandler(ISquadRepository repository, TimeProvider clock)
         {
             _repository = repository;
+            _clock = clock;
         }
 
         public async Task Handle(ApproveMemberCommand request, CancellationToken cancellationToken)
@@ -43,6 +45,9 @@ namespace HabitTracker.Application.Features.Squads.Commands
             if (count >= squad.MaxMembers) throw new Exception("Squad is full. Cannot approve.");
 
             targetMembership.IsApproved = true;
+            // Membership starts now, not when they asked: a session the squad held while they
+            // waited is not one they can check in to (SquadEventRules.CheckInWindow).
+            targetMembership.JoinedAt = _clock.GetUtcNow().UtcDateTime;
             await _repository.UpdateMemberAsync(targetMembership);
         }
     }

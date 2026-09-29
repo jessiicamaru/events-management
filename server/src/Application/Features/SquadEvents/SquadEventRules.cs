@@ -7,6 +7,19 @@ namespace HabitTracker.Application.Features.SquadEvents
     /// <summary>One session of a squad event: the event, when it runs, and the local day that names it.</summary>
     public sealed record SquadEventSession(SquadEvent Event, DateTime Start, DateTime End, DateOnly Date);
 
+    /// <summary>Whether a member may check in to a session now, and if not, why.</summary>
+    public enum CheckInWindow
+    {
+        Open,
+        NotYet,
+
+        /// <summary>The session was before the member joined the squad.</summary>
+        BeforeJoining,
+
+        /// <summary>More than <see cref="SquadEventRules.CheckInDays"/> days ago.</summary>
+        Closed,
+    }
+
     /// <summary>What a squad event may hold, and how it turns into sessions.</summary>
     public static class SquadEventRules
     {
@@ -41,6 +54,23 @@ namespace HabitTracker.Application.Features.SquadEvents
                 return "Repeat every day (RRULE:FREQ=DAILY) or on weekdays (RRULE:FREQ=WEEKLY;BYDAY=MO,WE).";
             }
             return null;
+        }
+
+        /// <summary>
+        /// How many days after a session a member may still check in to it — the session's own day
+        /// and the six after it. A check-in grants XP, and with no bound anyone, a newcomer
+        /// included, could claim every past day of a long-running series.
+        /// </summary>
+        public const int CheckInDays = 7;
+
+        /// <summary>Whether a member who joined at <paramref name="joinedAtUtc"/> may check in to the session on <paramref name="date"/> now.</summary>
+        public static CheckInWindow CheckInWindow(DateOnly date, DateTime joinedAtUtc, DateTime nowUtc)
+        {
+            var today = LocalDate(nowUtc);
+            if (date > today) return SquadEvents.CheckInWindow.NotYet;
+            if (date < LocalDate(joinedAtUtc)) return SquadEvents.CheckInWindow.BeforeJoining;
+            if (date <= today.AddDays(-CheckInDays)) return SquadEvents.CheckInWindow.Closed;
+            return SquadEvents.CheckInWindow.Open;
         }
 
         /// <summary>The local day a UTC instant falls on.</summary>

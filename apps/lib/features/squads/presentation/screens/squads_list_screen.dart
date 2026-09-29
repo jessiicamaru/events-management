@@ -5,6 +5,7 @@ import 'package:habit_tracker/features/squads/presentation/providers/squad_provi
 import 'package:habit_tracker/features/squads/presentation/widgets/squad_empty_state.dart';
 import 'package:habit_tracker/core/localization/locale_provider.dart';
 import 'package:habit_tracker/features/squads/presentation/screens/squad_dashboard_screen.dart';
+import 'package:habit_tracker/core/utils/initial_of.dart';
 
 class SquadsListScreen extends ConsumerWidget {
   const SquadsListScreen({super.key});
@@ -73,7 +74,7 @@ class SquadsListScreen extends ConsumerWidget {
                             radius: 24,
                             backgroundColor: theme.colorScheme.primary,
                             child: Text(
-                              squad.name[0].toUpperCase(),
+                              initialOf(squad.name),
                               style: TextStyle(
                                 color: theme.colorScheme.primaryForeground,
                                 fontSize: 18,

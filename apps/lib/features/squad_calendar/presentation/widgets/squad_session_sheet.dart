@@ -228,14 +228,18 @@ class _SquadSessionSheetState extends ConsumerState<SquadSessionSheet> {
               : ShadButton(
                   backgroundColor: Colors.green,
                   hoverBackgroundColor: Colors.green.withValues(alpha: 0.9),
-                  onPressed: _busy || !started
+                  onPressed: _busy || !started || !_s.checkInOpen
                       ? null
                       : () => _run(() async {
                             final xp = await actions.checkIn(_s);
                             return translations.translate('squad_session_xp', params: {'xp': '$xp'});
                           }),
                   leading: const Icon(LucideIcons.circleCheck, size: 16),
-                  child: Text(translations.translate(started ? 'squad_session_mark_done' : 'squad_session_not_yet')),
+                  child: Text(translations.translate(switch ((started, _s.checkInOpen)) {
+                    (false, _) => 'squad_session_not_yet',
+                    (true, false) => 'squad_session_closed',
+                    (true, true) => 'squad_session_mark_done',
+                  })),
                 ),
         ),
         if (_s.canManage) ...[

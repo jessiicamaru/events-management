@@ -25,6 +25,9 @@ namespace HabitTracker.Application.UnitTests.Features.Events.Commands
             _mockHabitRepo = new Mock<IHabitRepository>();
             _mockUserRepo = new Mock<IUserRepository>();
             _mockSquadRepo = new Mock<ISquadRepository>();
+            // No squad has had XP from these events, so an undo finds nothing to take back.
+            _mockSquadRepo.Setup(r => r.GetXpGrantsAsync(It.IsAny<string>(), It.IsAny<string>()))
+                .ReturnsAsync(new System.Collections.Generic.List<SquadXpGrant>());
             _mockOutboxRepo = new Mock<IGoogleCalendarOutboxRepository>();
             _mockTaskRepo = new Mock<IEventTaskRepository>();
             _mockTaskRepo.Setup(r => r.GetByEventIdAsync(It.IsAny<Guid>()))

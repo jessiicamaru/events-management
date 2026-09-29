@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:habit_tracker/features/squads/domain/models/squad_model.dart';
+import 'package:habit_tracker/core/utils/initial_of.dart';
 
 class SquadMemberRow extends StatelessWidget {
   final SquadMemberModel member;
@@ -66,7 +67,7 @@ class SquadMemberRow extends StatelessWidget {
             child: CircleAvatar(
               backgroundColor: theme.colorScheme.primary,
               child: Text(
-                name[0].toUpperCase(),
+                initialOf(name),
                 style: TextStyle(color: theme.colorScheme.primaryForeground),
               ),
             ),

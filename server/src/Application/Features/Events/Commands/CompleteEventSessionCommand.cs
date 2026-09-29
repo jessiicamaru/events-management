@@ -142,7 +142,7 @@ namespace HabitTracker.Application.Features.Events.Commands
 
                     if (user != null && ev.AwardedXp != 0)
                     {
-                        await ApplyXpAsync(user, ev.AwardedXp);
+                        await ApplyXpAsync(user, ev.AwardedXp, XpSource.Event(ev.Id));
                     }
                 }
 
@@ -172,8 +172,8 @@ namespace HabitTracker.Application.Features.Events.Commands
             return StreakCalculator.FromStartTimes(startTimes).Current;
         }
 
-        private Task ApplyXpAsync(ApplicationUser user, int xpDelta) =>
-            XpLedger.ApplyAsync(_userRepository, _squadRepository, user, xpDelta);
+        private Task ApplyXpAsync(ApplicationUser user, int xpDelta, string source) =>
+            XpLedger.ApplyAsync(_userRepository, _squadRepository, user, xpDelta, source);
 
         private async Task RecalculateStreaks(Habit habit, Event completed)
         {

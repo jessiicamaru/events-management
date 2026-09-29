@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using HabitTracker.Application.Common;
+using HabitTracker.Application.Features.Squads.Events;
 using HabitTracker.Domain.Entities;
 using HabitTracker.Domain.Interfaces;
 using MediatR;
@@ -18,10 +19,12 @@ namespace HabitTracker.Application.Features.Squads.Commands
     public class RejectMemberCommandHandler : IRequestHandler<RejectMemberCommand>
     {
         private readonly ISquadRepository _repository;
+        private readonly IPublisher _publisher;
 
-        public RejectMemberCommandHandler(ISquadRepository repository)
+        public RejectMemberCommandHandler(ISquadRepository repository, IPublisher publisher)
         {
             _repository = repository;
+            _publisher = publisher;
         }
 
         public async Task Handle(RejectMemberCommand request, CancellationToken cancellationToken)
@@ -41,6 +44,7 @@ namespace HabitTracker.Application.Features.Squads.Commands
             if (targetMembership == null) throw new Exception("Member not found in squad");
 
             await _repository.RemoveMemberAsync(request.SquadId, request.TargetUserId);
+            await _publisher.Publish(new SquadMembersRemovedEvent(request.SquadId, new[] { request.TargetUserId }), cancellationToken);
         }
     }
 }

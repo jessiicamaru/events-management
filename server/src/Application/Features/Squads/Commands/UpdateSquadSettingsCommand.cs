@@ -48,7 +48,7 @@ namespace HabitTracker.Application.Features.Squads.Commands
                 throw new Exception("Cannot reduce capacity limit below current member count (" + currentCount + ")");
             }
 
-            squad.Name = request.Name;
+            squad.Name = SquadRules.Name(request.Name);
             squad.MaxMembers = request.MaxMembers;
             squad.RequireApproval = request.RequireApproval;
 

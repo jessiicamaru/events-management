@@ -35,6 +35,7 @@ namespace HabitTracker.Infrastructure.Data
         public DbSet<Squad> Squads { get; set; } = null!;
         public DbSet<SquadMember> SquadMembers { get; set; } = null!;
         public DbSet<SquadChatMessage> SquadChatMessages { get; set; } = null!;
+        public DbSet<SquadXpGrant> SquadXpGrants { get; set; } = null!;
         public DbSet<SquadEvent> SquadEvents { get; set; } = null!;
         public DbSet<SquadEventCheckIn> SquadEventCheckIns { get; set; } = null!;
         public DbSet<SquadEventTask> SquadEventTasks { get; set; } = null!;
@@ -105,10 +106,25 @@ namespace HabitTracker.Infrastructure.Data
                       .OnDelete(DeleteBehavior.Cascade);
             });
 
+            modelBuilder.Entity<SquadXpGrant>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.UserId).IsRequired();
+                entity.Property(e => e.Source).IsRequired().HasMaxLength(SquadXpGrant.MaxSourceLength);
+                // Deliberately no link to the user: a member who leaves, or deletes their account,
+                // leaves their share of the squad's XP behind.
+                entity.HasOne(e => e.Squad)
+                      .WithMany()
+                      .HasForeignKey(e => e.SquadId)
+                      .OnDelete(DeleteBehavior.Cascade);
+                entity.HasIndex(e => new { e.UserId, e.Source });
+                entity.HasIndex(e => new { e.SquadId, e.UserId, e.Source }).IsUnique();
+            });
+
             modelBuilder.Entity<SquadChatMessage>(entity =>
             {
                 entity.HasKey(e => e.Id);
-                entity.Property(e => e.Message).IsRequired().HasMaxLength(2000);
+                entity.Property(e => e.Message).IsRequired().HasMaxLength(SquadChatMessage.MaxMessageLength);
                 entity.HasOne(e => e.Squad)
                       .WithMany()
                       .HasForeignKey(e => e.SquadId)

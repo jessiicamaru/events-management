@@ -90,6 +90,25 @@ void main() {
       expect(s.hasStarted(DateTime(2026, 9, 28, 0, 1)), isTrue);
       expect(s.hasStarted(DateTime(2026, 10, 2)), isTrue);
     });
+
+    test('reads whether the server still takes a check-in, taking one as open when it says nothing', () {
+      Map<String, dynamic> json([bool? open]) => {
+            'eventId': 'e1',
+            'squadId': 's1',
+            'squadName': 'Chạy sáng',
+            'title': 'Chạy',
+            'start': '2026-09-19T23:00:00Z',
+            'end': '2026-09-19T23:45:00Z',
+            'occurrenceDate': '2026-09-20',
+            'createdByUserId': 'u1',
+            'memberCount': 2,
+            'checkInOpen': ?open,
+          };
+
+      expect(SquadSession.fromJson(json(false)).checkInOpen, isFalse);
+      expect(SquadSession.fromJson(json(false)).copyWith(checkedIn: true).checkInOpen, isFalse);
+      expect(SquadSession.fromJson(json()).checkInOpen, isTrue);
+    });
   });
 
   group('a draft', () {

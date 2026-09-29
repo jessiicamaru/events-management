@@ -21,5 +21,16 @@ namespace HabitTracker.Domain.Interfaces
         Task DeleteSquadAsync(Guid squadId);
         Task<List<SquadChatMessage>> GetChatMessageHistoryAsync(Guid squadId, int limit = 50);
         Task SaveChatMessageAsync(SquadChatMessage message);
+
+        /// <summary>
+        /// Records XP a member brought a squad from one source, adding to what that source already
+        /// gave that squad, if anything.
+        /// </summary>
+        Task AddXpGrantAsync(SquadXpGrant grant);
+
+        /// <summary>What <paramref name="source"/> gave any squad through <paramref name="userId"/>.</summary>
+        Task<List<SquadXpGrant>> GetXpGrantsAsync(string userId, string source);
+
+        Task RemoveXpGrantsAsync(IEnumerable<SquadXpGrant> grants);
     }
 }

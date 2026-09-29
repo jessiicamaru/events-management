@@ -39,6 +39,7 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
         public readonly InMemorySquadEventRepository Events = new();
         public readonly List<EventCategory> Categories = new();
         public readonly List<SquadCalendarUpdatedEvent> Published = new();
+        public readonly List<SquadXpGrant> Grants = new();
         public readonly FixedTimeProvider Clock = new(Now);
 
         public readonly Mock<ISquadRepository> Squads = new();
@@ -60,6 +61,14 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
                 .ReturnsAsync((Guid squadId) => Members.Where(m => m.SquadId == squadId).ToList());
             Squads.Setup(r => r.GetSquadsByUserIdAsync(It.IsAny<string>()))
                 .ReturnsAsync((string userId) => Members.Where(m => m.UserId == userId && m.IsApproved).Select(m => m.Squad!).ToList());
+            Squads.Setup(r => r.GetSquadByIdAsync(It.IsAny<Guid>()))
+                .ReturnsAsync((Guid id) => new[] { Squad, OtherSquad }.FirstOrDefault(s => s.Id == id));
+            Squads.Setup(r => r.AddXpGrantAsync(It.IsAny<SquadXpGrant>()))
+                .Callback<SquadXpGrant>(Grants.Add).Returns(Task.CompletedTask);
+            Squads.Setup(r => r.GetXpGrantsAsync(It.IsAny<string>(), It.IsAny<string>()))
+                .ReturnsAsync((string userId, string source) => Grants.Where(g => g.UserId == userId && g.Source == source).ToList());
+            Squads.Setup(r => r.RemoveXpGrantsAsync(It.IsAny<IEnumerable<SquadXpGrant>>()))
+                .Callback<IEnumerable<SquadXpGrant>>(gone => Grants.RemoveAll(gone.Contains)).Returns(Task.CompletedTask);
 
             _categories.Setup(r => r.GetByIdAsync(It.IsAny<Guid>()))
                 .ReturnsAsync((Guid id) => Categories.FirstOrDefault(c => c.Id == id));
@@ -82,6 +91,8 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
             {
                 SquadId = squad.Id, Squad = squad, UserId = userId, User = Users[userId],
                 Role = role, IsApproved = approved, Nickname = nickname,
+                // Long before any session the tests use, unless a test says otherwise.
+                JoinedAt = Utc(2026, 1, 1, 0, 0),
             };
             Members.Add(member);
             return member;
@@ -90,7 +101,7 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
         public SquadEventCommandHandlers Handlers => new(
             Events, Squads.Object, _categories.Object, _users.Object, new PassThroughUnitOfWork(), _publisher.Object, Clock);
 
-        public GetSquadEventsQueryHandler Query => new(Events, Squads.Object);
+        public GetSquadEventsQueryHandler Query => new(Events, Squads.Object, Clock);
 
         /// <summary>A run at 06:00–06:45 local every day from Monday 21 September, made by <see cref="Member"/>.</summary>
         public SquadEvent DailyRun()

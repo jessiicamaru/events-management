@@ -959,6 +959,10 @@ class AppTranslations {
     'squad_session_mark_done': {AppLocale.en: 'Mark my part done', AppLocale.vi: 'Đánh dấu đã xong'},
     'squad_session_undo_done': {AppLocale.en: 'I have not done it', AppLocale.vi: 'Bỏ đánh dấu'},
     'squad_session_not_yet': {AppLocale.en: 'This session is still to come', AppLocale.vi: 'Chưa tới buổi này'},
+    'squad_session_closed': {
+      AppLocale.en: 'Too late to mark done',
+      AppLocale.vi: 'Đã quá hạn đánh dấu',
+    },
     'squad_session_xp': {AppLocale.en: 'Done! +{xp} XP', AppLocale.vi: 'Xong! +{xp} XP'},
     'squad_session_creator': {AppLocale.en: 'Added by', AppLocale.vi: 'Người tạo'},
     'squad_session_repeats_daily': {AppLocale.en: 'Repeats every day', AppLocale.vi: 'Lặp lại hằng ngày'},

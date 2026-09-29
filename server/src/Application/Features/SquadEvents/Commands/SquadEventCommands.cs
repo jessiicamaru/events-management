@@ -238,9 +238,13 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
             {
                 return SquadEventResult.Invalid("The event has no session that day.");
             }
-            if (request.OccurrenceDate > SquadEventRules.LocalDate(_clock.GetUtcNow().UtcDateTime))
+            var membership = await _squads.GetMembershipAsync(squadEvent!.SquadId, request.CallerUserId);
+            switch (SquadEventRules.CheckInWindow(request.OccurrenceDate, membership!.JoinedAt, _clock.GetUtcNow().UtcDateTime))
             {
-                return SquadEventResult.Invalid("That session has not happened yet.");
+                case CheckInWindow.NotYet: return SquadEventResult.Invalid("That session has not happened yet.");
+                case CheckInWindow.BeforeJoining: return SquadEventResult.Invalid("That session was before you joined the squad.");
+                case CheckInWindow.Closed:
+                    return SquadEventResult.Invalid($"A session can be checked in to for {SquadEventRules.CheckInDays} days after it.");
             }
 
             var checkIn = new SquadEventCheckIn
@@ -257,7 +261,7 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
             var added = await _unitOfWork.ExecuteInTransactionAsync(async () =>
             {
                 if (!await _events.TryAddCheckInAsync(checkIn)) return false;
-                await XpLedger.ApplyAsync(_users, _squads, request.CallerUserId, checkIn.AwardedXp);
+                await XpLedger.ApplyAsync(_users, _squads, request.CallerUserId, checkIn.AwardedXp, XpSource.SquadCheckIn(checkIn.Id));
                 return true;
             }, cancellationToken);
 
@@ -277,7 +281,7 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
             await _unitOfWork.ExecuteInTransactionAsync(async () =>
             {
                 await _events.DeleteCheckInAsync(checkIn);
-                await XpLedger.ApplyAsync(_users, _squads, request.CallerUserId, -checkIn.AwardedXp);
+                await XpLedger.ApplyAsync(_users, _squads, request.CallerUserId, -checkIn.AwardedXp, XpSource.SquadCheckIn(checkIn.Id));
                 return true;
             }, cancellationToken);
 

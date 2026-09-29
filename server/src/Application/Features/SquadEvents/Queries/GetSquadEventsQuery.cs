@@ -27,6 +27,10 @@ namespace HabitTracker.Application.Features.SquadEvents.Queries
     /// <param name="CheckedIn">The caller has done this session.</param>
     /// <param name="DoneBy">Current members who have done it; someone who has left is not listed.</param>
     /// <param name="MemberCount">Approved members now, what <paramref name="DoneBy"/> is out of.</param>
+    /// <param name="CheckInOpen">
+    /// The caller may check in to it now: its day has come, it was not before they joined, and it is
+    /// not more than <see cref="SquadEventRules.CheckInDays"/> days ago.
+    /// </param>
     public sealed record SquadEventSessionDto(
         Guid EventId,
         Guid SquadId,
@@ -44,7 +48,8 @@ namespace HabitTracker.Application.Features.SquadEvents.Queries
         IReadOnlyList<SquadEventMemberDto> DoneBy,
         int MemberCount,
         IReadOnlyList<int> ReminderMinutesBefore,
-        IReadOnlyList<SquadEventTaskDto> Tasks);
+        IReadOnlyList<SquadEventTaskDto> Tasks,
+        bool CheckInOpen);
 
     /// <summary>
     /// Every session in [<see cref="From"/>, <see cref="To"/>) on the calendars of the squads the
@@ -62,11 +67,13 @@ namespace HabitTracker.Application.Features.SquadEvents.Queries
     {
         private readonly ISquadEventRepository _events;
         private readonly ISquadRepository _squads;
+        private readonly TimeProvider _clock;
 
-        public GetSquadEventsQueryHandler(ISquadEventRepository events, ISquadRepository squads)
+        public GetSquadEventsQueryHandler(ISquadEventRepository events, ISquadRepository squads, TimeProvider clock)
         {
             _events = events;
             _squads = squads;
+            _clock = clock;
         }
 
         public async Task<IReadOnlyList<SquadEventSessionDto>> Handle(GetSquadEventsQuery request, CancellationToken cancellationToken)
@@ -104,6 +111,7 @@ namespace HabitTracker.Application.Features.SquadEvents.Queries
             var ticks = (await _events.GetTaskChecksAsync(
                     tasks.SelectMany(g => g).Select(t => t.Id).ToList(), sessions.Min(s => s.Date), sessions.Max(s => s.Date)))
                 .ToLookup(c => (c.SquadEventTaskId, c.OccurrenceDate));
+            var now = _clock.GetUtcNow().UtcDateTime;
 
             return sessions.Select(session =>
             {
@@ -140,7 +148,8 @@ namespace HabitTracker.Application.Features.SquadEvents.Queries
                             task.EstimatedMinutes,
                             tickedBy.Contains(request.UserId),
                             squadMembers.Where(m => tickedBy.Contains(m.UserId)).Select(m => new SquadEventMemberDto(m.UserId, NameOf(m))).ToList());
-                    }).ToList());
+                    }).ToList(),
+                    caller != null && SquadEventRules.CheckInWindow(session.Date, caller.JoinedAt, now) == CheckInWindow.Open);
             }).ToList();
         }
 

@@ -18,9 +18,15 @@ namespace HabitTracker.Domain.Entities
 
         public string Role { get; set; } = MemberRole;
         public string? Nickname { get; set; }
+
+        /// <summary>The longest a nickname may be.</summary>
+        public const int MaxNicknameLength = 30;
+
         public bool IsMuted { get; set; } = false;
         public bool XpContributionEnabled { get; set; } = true;
         public bool IsApproved { get; set; } = true;
+
+        /// <summary>When they became a member: when they joined, or when a leader approved them.</summary>
         public DateTime JoinedAt { get; set; } = DateTime.UtcNow;
     }
 }

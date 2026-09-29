@@ -10,6 +10,8 @@ public static class DependencyInjection
         services.AddSwaggerGen();
         services.AddAuthorization();
         services.AddSignalR();
+        // One for the server: it remembers which connections joined which squad's chat.
+        services.AddSingleton<HabitTracker.Web.Hubs.SquadChatConnections>();
         // Replaces the Application's silent default, so the app sees the assistant's progress.
         services.AddScoped<HabitTracker.Application.Features.Assistant.Harness.IAssistantProgress,
             HabitTracker.Web.Hubs.AssistantHubProgress>();

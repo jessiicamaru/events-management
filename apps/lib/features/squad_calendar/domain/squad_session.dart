@@ -99,6 +99,7 @@ class SquadSession {
     this.doneBy = const [],
     this.reminderMinutesBefore = const [],
     this.tasks = const [],
+    this.checkInOpen = true,
   });
 
   final String eventId;
@@ -130,6 +131,10 @@ class SquadSession {
 
   /// The event's tasks, each member ticking their own at every session.
   final List<SquadSessionTask> tasks;
+
+  /// The server still takes the caller's check-in: the day has come, it was not before they
+  /// joined, and it is not more than a week ago. Checking in grants XP, so it is bounded.
+  final bool checkInOpen;
 
   bool get repeats => recurrenceRule != null;
 
@@ -163,6 +168,7 @@ class SquadSession {
         memberCount: memberCount,
         reminderMinutesBefore: reminderMinutesBefore,
         tasks: tasks,
+        checkInOpen: checkInOpen,
       );
 
   factory SquadSession.fromJson(Map<String, dynamic> json) {
@@ -189,6 +195,7 @@ class SquadSession {
       tasks: [
         for (final t in (json['tasks'] as List? ?? const []).cast<Map<String, dynamic>>()) SquadSessionTask.fromJson(t),
       ],
+      checkInOpen: json['checkInOpen'] as bool? ?? true,
     );
   }
 }

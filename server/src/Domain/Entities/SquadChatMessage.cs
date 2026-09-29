@@ -13,6 +13,10 @@ namespace HabitTracker.Domain.Entities
         public ApplicationUser? Sender { get; set; }
 
         public string Message { get; set; } = string.Empty;
+
+        /// <summary>The longest a message may be.</summary>
+        public const int MaxMessageLength = 2000;
+
         public DateTime SentAt { get; set; } = DateTime.UtcNow;
         public bool IsSystemMessage { get; set; } = false;
     }

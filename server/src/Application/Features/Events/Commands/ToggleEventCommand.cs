@@ -68,7 +68,7 @@ namespace HabitTracker.Application.Features.Events.Commands
 
                 if (xpDelta != 0 && !string.IsNullOrEmpty(evt.UserId))
                 {
-                    await ApplyXpAsync(evt.UserId, xpDelta);
+                    await ApplyXpAsync(evt.UserId, xpDelta, XpSource.Event(evt.Id));
                 }
 
                 // Recalculate streaks for the associated habit (if any)
@@ -119,8 +119,8 @@ namespace HabitTracker.Application.Features.Events.Commands
             return -refund;
         }
 
-        private Task ApplyXpAsync(string userId, int xpDelta) =>
-            XpLedger.ApplyAsync(_userRepository, _squadRepository, userId, xpDelta);
+        private Task ApplyXpAsync(string userId, int xpDelta, string source) =>
+            XpLedger.ApplyAsync(_userRepository, _squadRepository, userId, xpDelta, source);
 
         /// <summary>
         /// Recomputes the habit's streaks from its own completed events. The toggled event is
