@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:habit_tracker/features/squads/presentation/providers/squad_provider.dart';
-import 'package:habit_tracker/features/squads/presentation/providers/squad_chat_provider.dart';
+import 'package:habit_tracker/features/squads/presentation/providers/squad_pokes_provider.dart';
+import 'package:habit_tracker/features/squads/presentation/squad_feedback.dart';
 import 'package:habit_tracker/features/profile/presentation/providers/user_profile_provider.dart';
 import 'package:habit_tracker/features/squads/domain/models/squad_model.dart';
 import 'package:habit_tracker/features/squads/presentation/widgets/squad_stats_card.dart';
@@ -71,12 +72,14 @@ class SquadDashboardScreen extends ConsumerWidget {
       body: squadState.when(
         data: (squad) {
           if (squad == null) {
-            return const Center(child: Text('Không tìm thấy nhóm.'));
+            return Center(child: Text(translations.translate('squad_not_found')));
           }
-          return _buildDashboard(context, ref, theme, squad, translations, userProfile?.unlockedEmojis ?? []);
+          return _buildDashboard(
+              context, ref, theme, squad, translations, userProfile?.unlockedEmojis ?? [], userProfile?.id);
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, stack) => Center(child: Text('${translations.translate('error_heatmap')} $err')),
+        // Not the heatmap's message, and not the raw exception.
+        error: (err, stack) => Center(child: Text(translations.translate('squad_load_failed'))),
       ),
     );
   }
@@ -88,6 +91,7 @@ class SquadDashboardScreen extends ConsumerWidget {
     SquadModel squad,
     AppTranslations translations,
     List<String> currentUserEmojis,
+    String? currentUserId,
   ) {
     final isBuddyMode = squad.maxMembers == 2;
     final approvedMembers = squad.members.where((m) => m.isApproved).toList();
@@ -107,7 +111,7 @@ class SquadDashboardScreen extends ConsumerWidget {
             squadName: squad.name,
             // The server refuses anyone else; the button follows it.
             canAdd: squad.members.any((m) =>
-                m.userId == ref.watch(userProfileProvider).value?.id && m.role == AppConstants.squadLeaderRole),
+                m.userId == currentUserId && m.role == AppConstants.squadLeaderRole),
           ),
           const SizedBox(height: 24),
           Text(isBuddyMode ? translations.translate('buddies') : translations.translate('leaderboard'), style: theme.textTheme.h4),
@@ -122,28 +126,37 @@ class SquadDashboardScreen extends ConsumerWidget {
                 rank: index + 1, 
                 isBuddyMode: isBuddyMode,
                 currentUserEmojis: currentUserEmojis,
-                onPoke: () {
-                  ref.read(squadChatProvider(squad.id)).sendPoke(member.userId);
-                  ShadToaster.of(context).show(
-                    ShadToast(
-                      description: Text('Đã gửi chọc tới ${member.nickname ?? member.email.split('@').first} ✋'),
-                    ),
-                  );
-                },
-                onReact: (emoji) {
-                  ref.read(squadChatProvider(squad.id)).sendReaction(member.userId, emoji);
-                  ShadToaster.of(context).show(
-                    ShadToast(
-                      description: Text('Đã thả biểu cảm $emoji'),
-                    ),
-                  );
-                },
+                // Not on one's own row: the server refuses a poke at oneself.
+                onPoke: member.userId == currentUserId
+                    ? null
+                    : () => _nudge(context, ref, translations,
+                        () => ref.read(squadPokesProvider.notifier).poke(squad.id, member.userId),
+                        translations.translate('squad_poke_sent', params: {'name': _nameOf(member)})),
+                onReact: member.userId == currentUserId
+                    ? null
+                    : (emoji) => _nudge(context, ref, translations,
+                        () => ref.read(squadPokesProvider.notifier).react(squad.id, member.userId, emoji),
+                        translations.translate('squad_reaction_sent', params: {'name': _nameOf(member), 'emoji': emoji})),
               ),
             );
           }),
         ],
       ),
     );
+  }
+
+  static String _nameOf(SquadMemberModel m) => m.nickname ?? m.email.split('@').first;
+
+  /// Sends a poke or reaction, and says it went only once the server has it; it used to say so
+  /// even when the poke was lost.
+  Future<void> _nudge(BuildContext context, WidgetRef ref, AppTranslations translations,
+      Future<void> Function() send, String sent) async {
+    try {
+      await send();
+      if (context.mounted) showSquadDone(context, sent);
+    } catch (e) {
+      if (context.mounted) showSquadError(context, translations, e);
+    }
   }
 
   void _showInviteDialog(BuildContext context, WidgetRef ref, String squadId) {
@@ -176,11 +189,7 @@ class SquadDashboardScreen extends ConsumerWidget {
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: squadId));
                   Navigator.pop(ctx);
-                  ShadToaster.of(context).show(
-                    const ShadToast(
-                      description: Text('Đã sao chép mã mời vào bộ nhớ tạm!'),
-                    ),
-                  );
+                  showSquadDone(context, translations.translate('squad_code_copied'));
                 },
               )
             ],

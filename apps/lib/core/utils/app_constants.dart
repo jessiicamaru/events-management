@@ -174,6 +174,18 @@ class AppConstants {
   /// The server's push when a squad's calendar changes (`SquadCalendarUpdatedEventHandler.MethodName`).
   static const String squadCalendarUpdatedEvent = 'SquadCalendarUpdated';
 
+  /// The server's push to the member a poke or reaction is for (`SocialHub.ReceivePokeMethod`).
+  static const String squadPokeReceivedEvent = 'ReceivePoke';
+
+  /// The hub methods that poke a squad member, or react to them with an emoji.
+  static const String squadSendPokeMethod = 'SendPoke';
+  static const String squadSendReactionMethod = 'SendReaction';
+
+  /// The hub methods of a squad's live chat.
+  static const String squadJoinChatMethod = 'JoinSquadGroup';
+  static const String squadSendMessageMethod = 'SendMessage';
+  static const String squadMessageReceivedEvent = 'ReceiveMessage';
+
   /// Longest message the server accepts (`SendAssistantMessageCommandHandler.MaxTextLength`).
   static const int assistantMaxMessageLength = 2000;
 

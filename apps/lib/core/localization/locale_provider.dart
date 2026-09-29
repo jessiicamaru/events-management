@@ -981,6 +981,174 @@ class AppTranslations {
     'squad_calendar_title': {AppLocale.en: 'Squad calendar', AppLocale.vi: 'Lịch nhóm'},
     'squad_calendar_add': {AppLocale.en: 'Add', AppLocale.vi: 'Thêm'},
     'squad_calendar_empty': {AppLocale.en: 'Nothing planned for the next 7 days', AppLocale.vi: 'Chưa có gì trong 7 ngày tới'},
+    'squad_approved': {
+      AppLocale.en: '{name} joined the squad.',
+      AppLocale.vi: '{name} đã vào nhóm.',
+    },
+    'squad_rejected': {
+      AppLocale.en: 'Turned down {name}.',
+      AppLocale.vi: 'Đã từ chối {name}.',
+    },
+    'squad_change_nickname': {
+      AppLocale.en: 'Change nickname',
+      AppLocale.vi: 'Đổi biệt danh',
+    },
+    'squad_chat_alone': {
+      AppLocale.en: 'You are the only member so far. Share the invite code to chat with friends!',
+      AppLocale.vi: 'Nhóm hiện chỉ có 1 thành viên. Hãy chia sẻ mã mời để rủ bạn bè trò chuyện!',
+    },
+    'squad_chat_empty': {
+      AppLocale.en: 'No messages yet. Say hello!',
+      AppLocale.vi: 'Chưa có tin nhắn nào. Bắt đầu trò chuyện!',
+    },
+    'squad_chat_placeholder': {
+      AppLocale.en: 'Type a message...',
+      AppLocale.vi: 'Nhập tin nhắn...',
+    },
+    'squad_chat_reconnecting': {
+      AppLocale.en: 'Chat disconnected, reconnecting…',
+      AppLocale.vi: 'Mất kết nối chat, đang kết nối lại…',
+    },
+    'squad_code_copied': {
+      AppLocale.en: 'Invite code copied!',
+      AppLocale.vi: 'Đã sao chép mã mời!',
+    },
+    'squad_delete_confirm': {
+      AppLocale.en: 'Delete',
+      AppLocale.vi: 'Xác nhận xoá',
+    },
+    'squad_deleted': {
+      AppLocale.en: '{name} was deleted.',
+      AppLocale.vi: 'Đã xoá nhóm {name}.',
+    },
+    'squad_info_title': {
+      AppLocale.en: 'Squad info',
+      AppLocale.vi: 'Thông tin nhóm',
+    },
+    'squad_invite_code': {
+      AppLocale.en: 'Invite code',
+      AppLocale.vi: 'Mã mời nhóm',
+    },
+    'squad_join_pending': {
+      AppLocale.en: 'Your request is waiting for the leader to approve it.',
+      AppLocale.vi: 'Yêu cầu tham gia của bạn đang chờ trưởng nhóm phê duyệt.',
+    },
+    'squad_joining_approval': {
+      AppLocale.en: 'Joining: the leader approves',
+      AppLocale.vi: 'Chế độ tham gia: cần duyệt',
+    },
+    'squad_joining_open': {
+      AppLocale.en: 'Joining: open to anyone with the code',
+      AppLocale.vi: 'Chế độ tham gia: tự do',
+    },
+    'squad_kick_title': {
+      AppLocale.en: 'Remove {name} from the squad?',
+      AppLocale.vi: 'Mời {name} ra khỏi nhóm?',
+    },
+    'squad_kick_desc': {
+      AppLocale.en: 'They will no longer see the squad, its chat or its calendar.',
+      AppLocale.vi: 'Họ sẽ không còn thấy nhóm, chat và lịch của nhóm.',
+    },
+    'squad_kick_confirm': {
+      AppLocale.en: 'Remove',
+      AppLocale.vi: 'Mời ra',
+    },
+    'squad_kicked': {
+      AppLocale.en: '{name} was removed from the squad.',
+      AppLocale.vi: 'Đã mời {name} ra khỏi nhóm.',
+    },
+    'squad_leader_badge': {
+      AppLocale.en: 'Leader',
+      AppLocale.vi: 'Trưởng nhóm',
+    },
+    'squad_leave_title': {
+      AppLocale.en: 'Leave squad',
+      AppLocale.vi: 'Rời nhóm',
+    },
+    'squad_leave_desc': {
+      AppLocale.en: 'Are you sure you want to leave this squad? You will no longer see its chat or activity.',
+      AppLocale.vi: 'Bạn có chắc chắn muốn rời nhóm này không? Bạn sẽ không còn thấy chat và hoạt động của nhóm.',
+    },
+    'squad_leave_last_desc': {
+      AppLocale.en: 'You are the last member, so leaving deletes the squad and its calendar.',
+      AppLocale.vi: 'Bạn là thành viên cuối cùng, rời nhóm sẽ xoá luôn nhóm và lịch của nhóm.',
+    },
+    'squad_leave_confirm': {
+      AppLocale.en: 'Leave',
+      AppLocale.vi: 'Đồng ý rời',
+    },
+    'squad_left': {
+      AppLocale.en: 'You left {name}.',
+      AppLocale.vi: 'Bạn đã rời nhóm {name}.',
+    },
+    'squad_load_failed': {
+      AppLocale.en: 'Could not load the squad. Try again later.',
+      AppLocale.vi: 'Không tải được nhóm. Thử lại sau nhé.',
+    },
+    'squad_members_title': {
+      AppLocale.en: 'Members',
+      AppLocale.vi: 'Thành viên nhóm',
+    },
+    'squad_name_label': {
+      AppLocale.en: 'Name: {name}',
+      AppLocale.vi: 'Tên nhóm: {name}',
+    },
+    'squad_not_found': {
+      AppLocale.en: 'Squad not found.',
+      AppLocale.vi: 'Không tìm thấy nhóm.',
+    },
+    'squad_not_member': {
+      AppLocale.en: 'You are not a member of this squad.',
+      AppLocale.vi: 'Bạn không phải thành viên của nhóm này.',
+    },
+    'squad_personal_settings': {
+      AppLocale.en: 'Your settings in this squad',
+      AppLocale.vi: 'Cài đặt cá nhân trong nhóm',
+    },
+    'squad_poke_sent': {
+      AppLocale.en: 'Poked {name} ✋',
+      AppLocale.vi: 'Đã chọc {name} ✋',
+    },
+    'squad_poke_received': {
+      AppLocale.en: '{name} poked you ✋',
+      AppLocale.vi: '{name} đã chọc bạn ✋',
+    },
+    'squad_react': {
+      AppLocale.en: 'React',
+      AppLocale.vi: 'Thả biểu cảm',
+    },
+    'squad_reaction_sent': {
+      AppLocale.en: 'Sent {emoji} to {name}',
+      AppLocale.vi: 'Đã thả {emoji} cho {name}',
+    },
+    'squad_reaction_received': {
+      AppLocale.en: '{name} sent you {emoji}',
+      AppLocale.vi: '{name} đã thả {emoji} cho bạn',
+    },
+    'squad_save_settings': {
+      AppLocale.en: 'Save squad settings',
+      AppLocale.vi: 'Lưu cài đặt nhóm',
+    },
+    'squad_settings_saved': {
+      AppLocale.en: 'Squad settings saved.',
+      AppLocale.vi: 'Đã lưu cài đặt nhóm.',
+    },
+    'squad_transfer_title': {
+      AppLocale.en: 'Make {name} the leader?',
+      AppLocale.vi: 'Chuyển trưởng nhóm cho {name}?',
+    },
+    'squad_transfer_desc': {
+      AppLocale.en: 'You will become a member and can no longer manage the squad or its calendar.',
+      AppLocale.vi: 'Bạn sẽ trở thành thành viên và không còn quản lý được nhóm hay lịch của nhóm.',
+    },
+    'squad_transfer_confirm': {
+      AppLocale.en: 'Make leader',
+      AppLocale.vi: 'Chuyển',
+    },
+    'squad_transferred': {
+      AppLocale.en: '{name} is now the leader.',
+      AppLocale.vi: '{name} giờ là trưởng nhóm.',
+    },
     'squad_action_failed': {AppLocale.en: 'That did not work. Try again.', AppLocale.vi: 'Chưa làm được, thử lại nhé.'},
 
     // Heatmap labels

@@ -46,7 +46,7 @@ class _ChangeNicknameDialogState extends ConsumerState<ChangeNicknameDialog> {
           onPressed: () => Navigator.pop(context),
         ),
         ShadButton(
-          child: Text(translations.translate('join_btn')), // Reuse "Join" / "Apply" style button
+          child: Text(translations.translate('save_btn')),
           onPressed: () {
             Navigator.pop(context, _controller.text);
           },
