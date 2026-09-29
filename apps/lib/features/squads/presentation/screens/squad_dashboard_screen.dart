@@ -7,6 +7,7 @@ import 'package:habit_tracker/features/squads/presentation/providers/squad_chat_
 import 'package:habit_tracker/features/profile/presentation/providers/user_profile_provider.dart';
 import 'package:habit_tracker/features/squads/domain/models/squad_model.dart';
 import 'package:habit_tracker/features/squads/presentation/widgets/squad_stats_card.dart';
+import 'package:habit_tracker/features/squad_calendar/presentation/widgets/squad_upcoming_section.dart';
 import 'package:habit_tracker/features/squads/presentation/widgets/squad_member_row.dart';
 import 'package:habit_tracker/core/localization/locale_provider.dart';
 import 'package:habit_tracker/features/squads/presentation/screens/squad_chat_screen.dart';
@@ -99,6 +100,8 @@ class SquadDashboardScreen extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SquadStatsCard(squad: squad),
+          const SizedBox(height: 24),
+          SquadUpcomingSection(squadId: squad.id, squadName: squad.name),
           const SizedBox(height: 24),
           Text(isBuddyMode ? translations.translate('buddies') : translations.translate('leaderboard'), style: theme.textTheme.h4),
           const SizedBox(height: 16),

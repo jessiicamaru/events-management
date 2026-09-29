@@ -3,6 +3,8 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:syncfusion_flutter_calendar/calendar.dart';
 
 import 'package:habit_tracker/features/calendar/domain/models/event_model.dart';
+import 'package:habit_tracker/features/squad_calendar/domain/squad_session.dart';
+import 'package:habit_tracker/features/squad_calendar/presentation/widgets/squad_session_card.dart';
 import 'package:habit_tracker/features/habits/domain/models/habit_model.dart';
 import 'package:habit_tracker/core/theme/app_theme.dart';
 import 'package:habit_tracker/features/calendar/domain/models/calendar_event_style.dart';
@@ -10,7 +12,9 @@ import 'package:habit_tracker/features/calendar/models/event_category.dart';
 import 'package:habit_tracker/features/settings/presentation/category_management_screen.dart';
 
 Widget buildCalendarEvent(BuildContext context, CalendarAppointmentDetails details, List<HabitModel> habits, List<EventCategory> categories, CalendarEventStyle style) {
-  final event = details.appointments.first as EventModel;
+  final appointment = details.appointments.first;
+  if (appointment is SquadSession) return SquadSessionCard(session: appointment);
+  final event = appointment as EventModel;
   
   Color color;
   if (event.categoryId != null) {

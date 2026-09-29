@@ -21,6 +21,9 @@ import 'package:habit_tracker/features/calendar/presentation/widgets/sticky_time
 import 'package:habit_tracker/features/calendar/presentation/providers/event_category_provider.dart';
 import 'package:habit_tracker/features/calendar/presentation/widgets/calendar_event_data_source.dart';
 import 'package:habit_tracker/features/calendar/presentation/widgets/custom_recurrence_dialog.dart';
+import 'package:habit_tracker/features/squad_calendar/domain/squad_session.dart';
+import 'package:habit_tracker/features/squad_calendar/presentation/squad_sessions_provider.dart';
+import 'package:habit_tracker/features/squad_calendar/presentation/widgets/squad_session_sheet.dart';
 
 /// Width of the time ruler column (logical pixels).
 const double _kTimeRulerWidth = 60.0;
@@ -30,6 +33,25 @@ const double _kViewHeaderHeight = 65.0;
 
 /// Height of each time interval slot (logical pixels).
 const double _kTimeIntervalHeight = 50.0;
+
+/// What the calendar draws for [filter]: the user's own events, their squads' sessions, or
+/// both — plus the preview of a habit being dragged in.
+///
+/// "Squads" means the squads' own calendars. It used to mean events whose owner was someone
+/// else, which the server never sends, so it always showed nothing.
+List<Object> calendarAppointments({
+  required List<EventModel> events,
+  required List<SquadSession> squadSessions,
+  required CalendarSourceFilter filter,
+  required String? currentUserId,
+  EventModel? hoverEvent,
+}) =>
+    [
+      if (filter != CalendarSourceFilter.squads)
+        ...events.where((e) => filter == CalendarSourceFilter.all || e.userId == currentUserId),
+      if (filter != CalendarSourceFilter.personal) ...squadSessions,
+      ?hoverEvent,
+    ];
 
 class CalendarWorkspace extends ConsumerStatefulWidget {
   final CalendarController calendarController;
@@ -144,12 +166,21 @@ class _CalendarWorkspaceState extends ConsumerState<CalendarWorkspace> {
     }
   }
 
+  /// A squad session was dragged or resized. Its time belongs to the whole squad and is
+  /// changed from its details; putting it back is a redraw from the provider.
+  void _squadSessionNotMovable(AppTranslations translations) {
+    ref.read(squadCalendarVersionProvider.notifier).changed();
+    ShadToaster.maybeOf(context)?.show(ShadToast(description: Text(translations.translate('squad_session_move_hint'))));
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = ShadTheme.of(context);
     final translations = ref.watch(translationsProvider);
     final settings = ref.watch(calendarSettingsProvider);
     final categories = ref.watch(eventCategoriesProvider(squadId: null)).value ?? [];
+    // Drawn alongside the user's own events; still loading or failed simply means none yet.
+    final squadSessions = ref.watch(squadSessionsProvider).value ?? const <SquadSession>[];
 
     return DragTarget<HabitModel>(
       onMove: (details) {
@@ -224,24 +255,20 @@ class _CalendarWorkspaceState extends ConsumerState<CalendarWorkspace> {
               width: calendarWidth,
               child: widget.eventsAsync.when(
                 data: (events) {
-                  final filteredEvents = events.where((e) {
-                    if (widget.sourceFilter == CalendarSourceFilter.personal) {
-                      return e.userId == widget.currentUserId;
-                    } else if (widget.sourceFilter == CalendarSourceFilter.squads) {
-                      return e.userId != widget.currentUserId;
-                    }
-                    return true;
-                  }).toList();
-
-                  if (_hoverEvent != null) {
-                    filteredEvents.add(_hoverEvent!);
-                  }
+                  final filteredEvents = calendarAppointments(
+                    events: events,
+                    squadSessions: squadSessions,
+                    filter: widget.sourceFilter,
+                    currentUserId: widget.currentUserId,
+                    hoverEvent: _hoverEvent,
+                  );
 
                   Widget calendar = SfCalendar(
                     key: widget.calendarKey,
                     controller: widget.calendarController,
                     allowDragAndDrop: true,
                     onDragEnd: (AppointmentDragEndDetails details) async {
+                      if (details.appointment is SquadSession) return _squadSessionNotMovable(translations);
                       if (details.appointment != null && details.droppingTime != null) {
                         final event = details.appointment as EventModel;
                         final duration = event.endTime.difference(event.startTime);
@@ -282,6 +309,7 @@ class _CalendarWorkspaceState extends ConsumerState<CalendarWorkspace> {
                     },
                     allowAppointmentResize: true,
                     onAppointmentResizeEnd: (AppointmentResizeEndDetails details) async {
+                      if (details.appointment is SquadSession) return _squadSessionNotMovable(translations);
                       if (details.appointment != null && details.startTime != null && details.endTime != null) {
                         final event = details.appointment as EventModel;
                         final updatedEvent = event.copyWith(
@@ -335,7 +363,9 @@ class _CalendarWorkspaceState extends ConsumerState<CalendarWorkspace> {
                     appointmentBuilder: (context, details) => buildCalendarEvent(context, details, habits, categories, settings.eventStyle),
                     onTap: (CalendarTapDetails tapDetails) async {
                       if (tapDetails.targetElement == CalendarElement.appointment) {
-                        final event = tapDetails.appointments!.first as EventModel;
+                        final tapped = tapDetails.appointments!.first;
+                        if (tapped is SquadSession) return showSquadSessionSheet(context, tapped);
+                        final event = tapped as EventModel;
                         final habit = habits.firstWhere(
                           (h) => h.id == event.habitId, 
                           orElse: () => HabitModel(id: '', name: translations.translate('unknown_habit'), targetDays: []),

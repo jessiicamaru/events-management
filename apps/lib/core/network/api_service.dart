@@ -4,6 +4,7 @@ import 'package:habit_tracker/core/network/auth_interceptor.dart';
 import 'package:habit_tracker/core/network/dio_client.dart';
 import 'package:habit_tracker/core/utils/app_constants.dart';
 import 'package:habit_tracker/features/assistant/domain/assistant_models.dart';
+import 'package:habit_tracker/features/squad_calendar/domain/squad_session.dart';
 import 'package:habit_tracker/features/calendar/domain/models/event_model.dart';
 import 'package:habit_tracker/features/habits/domain/models/habit_model.dart';
 import 'package:habit_tracker/features/home/domain/models/activity_summary.dart';
@@ -165,6 +166,42 @@ class ApiService {
     );
     return response.data as String;
   }
+  // ── Squad calendars ─────────────────────────────────────────────────────────────
+
+  /// Every session in [from, to) on the calendars of the caller's squads, or one squad's.
+  /// The server takes at most `AppConstants.squadSessionsMaxRangeDays` at once.
+  Future<List<SquadSession>> fetchSquadSessions({required DateTime from, required DateTime to, String? squadId}) async {
+    final response = await _dio.get(
+      '/squad-events',
+      queryParameters: {
+        'from': from.toUtc().toIso8601String(),
+        'to': to.toUtc().toIso8601String(),
+        'squadId': ?squadId,
+      },
+    );
+    return [for (final json in (response.data as List).cast<Map<String, dynamic>>()) SquadSession.fromJson(json)];
+  }
+
+  Future<void> createSquadEvent(String squadId, SquadEventDraft draft) =>
+      _dio.post('/squad-events', data: draft.toJson(squadId: squadId));
+
+  /// Replaces the event's fields — for a series, every session of it.
+  Future<void> updateSquadEvent(String eventId, SquadEventDraft draft) =>
+      _dio.put('/squad-events/$eventId', data: draft.toJson());
+
+  /// Deletes the event, or with [occurrenceDate] ("yyyy-MM-dd") only that day of a series.
+  Future<void> deleteSquadEvent(String eventId, {String? occurrenceDate}) =>
+      _dio.delete('/squad-events/$eventId', queryParameters: {'occurrenceDate': ?occurrenceDate});
+
+  /// Marks the caller's part of the session on [occurrenceDate] done; returns the XP it granted.
+  Future<int> checkInSquadSession(String eventId, String occurrenceDate) async {
+    final response = await _dio.post('/squad-events/$eventId/check-ins/$occurrenceDate');
+    return (response.data as Map<String, dynamic>)['awardedXp'] as int? ?? 0;
+  }
+
+  Future<void> undoSquadCheckIn(String eventId, String occurrenceDate) =>
+      _dio.delete('/squad-events/$eventId/check-ins/$occurrenceDate');
+
   Future<List<MySquadSummaryModel>> fetchMySquads() async {
     final response = await _dio.get('/squads/list');
     return (response.data as List)
