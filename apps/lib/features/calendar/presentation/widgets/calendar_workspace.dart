@@ -360,7 +360,8 @@ class _CalendarWorkspaceState extends ConsumerState<CalendarWorkspace> {
                       allowScroll: false,
                       allowNavigation: false,
                     ),
-                    appointmentBuilder: (context, details) => buildCalendarEvent(context, details, habits, categories, settings.eventStyle),
+                    appointmentBuilder: (context, details) => buildCalendarEvent(context, details, habits, categories, settings.eventStyle,
+                        nextDayLabel: translations.translate('event_ends_next_day')),
                     onTap: (CalendarTapDetails tapDetails) async {
                       if (tapDetails.targetElement == CalendarElement.appointment) {
                         final tapped = tapDetails.appointments!.first;

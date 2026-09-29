@@ -122,7 +122,8 @@ class _SquadSessionSheetState extends ConsumerState<SquadSessionSheet> {
             SquadBadge(squadId: _s.squadId, name: _s.squadName),
             const SizedBox(height: 10),
             Text(_s.title, style: theme.textTheme.h4),
-            line(LucideIcons.clock, SquadCalendarStyle.when(locale, _s)),
+            line(LucideIcons.clock,
+                SquadCalendarStyle.when(locale, _s, nextDayLabel: translations.translate('event_ends_next_day'))),
             if (repeatText != null) line(LucideIcons.repeat, repeatText),
             if (_s.createdByName != null)
               line(LucideIcons.userPen, translations.translate('squad_session_created_by', params: {'name': _s.createdByName!})),

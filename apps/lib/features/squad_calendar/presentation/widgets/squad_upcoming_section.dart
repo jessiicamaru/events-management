@@ -61,7 +61,11 @@ class SquadUpcomingSection extends ConsumerWidget {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(session.title, style: theme.textTheme.p.copyWith(fontWeight: FontWeight.w600)),
-                                      Text(SquadCalendarStyle.when(locale, session), style: theme.textTheme.muted),
+                                      Text(
+                                        SquadCalendarStyle.when(locale, session,
+                                            nextDayLabel: translations.translate('event_ends_next_day')),
+                                        style: theme.textTheme.muted,
+                                      ),
                                     ],
                                   ),
                                 ),

@@ -95,7 +95,7 @@ public class SquadEvents : EndpointGroupBase
         return command;
     }
 
-    /// <summary>404 for a stranger (and a missing event), 403 for a member who may not manage it, 400 with the reason for bad fields.</summary>
+    /// <summary>404 for a stranger (and a missing event), 403 for a member who is not the leader, 400 with the reason for bad fields.</summary>
     private static async Task<Results<Ok<SquadEventActionDto>, NotFound, ForbidHttpResult, ProblemHttpResult, UnauthorizedHttpResult>> Run(
         ClaimsPrincipal user, Func<string, Task<SquadEventResult>> action)
     {

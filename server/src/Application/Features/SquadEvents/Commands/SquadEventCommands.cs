@@ -13,7 +13,7 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
         /// <summary>No such event, or the caller is not an approved member of its squad — the same answer, so a stranger learns nothing.</summary>
         NotFound,
 
-        /// <summary>A member, but not the event's creator nor the squad's leader.</summary>
+        /// <summary>A member, but not the squad's leader.</summary>
         Forbidden,
 
         /// <summary>The fields cannot be saved; <see cref="SquadEventResult.Error"/> says why.</summary>
@@ -52,8 +52,8 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
     }
 
     /// <summary>
-    /// Replaces an event's fields — for a series, every session of it. Its creator or the
-    /// squad's leader may. Check-ins are filed by day, so moving a series to another hour keeps
+    /// Replaces an event's fields — for a series, every session of it. Only the squad's leader
+    /// may. Check-ins are filed by day, so moving a series to another hour keeps
     /// them; moving a single session to another day takes its check-ins along.
     /// </summary>
     public class UpdateSquadEventCommand : SquadEventFields, IRequest<SquadEventResult>
@@ -62,8 +62,8 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
     }
 
     /// <summary>
-    /// Deletes an event, or with <see cref="OccurrenceDate"/> takes one day off a series. Its
-    /// creator or the squad's leader may. XP already granted for it stays: it was earned.
+    /// Deletes an event, or with <see cref="OccurrenceDate"/> takes one day off a series. Only
+    /// the squad's leader may. XP already granted for it stays: it was earned.
     /// </summary>
     public record DeleteSquadEventCommand(string CallerUserId, Guid EventId, DateOnly? OccurrenceDate = null)
         : IRequest<SquadEventResult>;
@@ -248,7 +248,11 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
             return SquadAccess.CanRead(membership) ? (squadEvent, null) : (null, new(SquadEventOutcome.NotFound));
         }
 
-        /// <summary>The event, when the caller made it or leads its squad.</summary>
+        /// <summary>
+        /// The event, when the caller leads its squad. The calendar is the squad's, so making an
+        /// event gives a member no more say over it than anyone else — it used to let its creator
+        /// change it for everybody.
+        /// </summary>
         private async Task<(SquadEvent? Event, SquadEventResult? Refusal)> ForManagerAsync(Guid eventId, string callerUserId)
         {
             var squadEvent = await _events.GetByIdAsync(eventId);
@@ -257,9 +261,8 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
             var membership = await _squads.GetMembershipAsync(squadEvent.SquadId, callerUserId);
             if (!SquadAccess.CanRead(membership)) return (null, new(SquadEventOutcome.NotFound));
 
-            // Decided from the stored row: the creator it records, and the caller's role.
-            var mayManage = squadEvent.CreatedByUserId == callerUserId || SquadAccess.CanManage(membership);
-            return mayManage ? (squadEvent, null) : (null, new(SquadEventOutcome.Forbidden));
+            // Decided from the caller's stored role, never from who the event says made it.
+            return SquadAccess.CanManage(membership) ? (squadEvent, null) : (null, new(SquadEventOutcome.Forbidden));
         }
 
         private async Task<string?> ProblemAsync(SquadEventFields fields, Guid squadId)

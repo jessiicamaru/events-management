@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:habit_tracker/core/localization/locale_provider.dart';
+import 'package:habit_tracker/core/utils/time_range_format.dart';
 import 'package:habit_tracker/features/squad_calendar/domain/squad_session.dart';
 
 /// How squad sessions look wherever they appear: one colour per squad, and a badge naming it.
@@ -19,11 +20,11 @@ abstract final class SquadCalendarStyle {
   static Color colorOf(String squadId) =>
       _colors[squadId.codeUnits.fold<int>(0, (sum, unit) => sum + unit) % _colors.length];
 
-  /// "Tue 29/09 · 06:00–06:45", local.
-  static String when(AppLocale locale, SquadSession session) {
+  /// "Tue 29/09 · 7:00 PM - 1:00 PM +1 day": the session's day, then its times written as
+  /// every calendar card writes them.
+  static String when(AppLocale locale, SquadSession session, {required String nextDayLabel}) {
     final day = DateFormat('EEE dd/MM', _intl(locale)).format(session.occurrenceDate);
-    final time = DateFormat.Hm(_intl(locale));
-    return '$day · ${time.format(session.startTime.toLocal())}–${time.format(session.endTime.toLocal())}';
+    return '$day · ${formatTimeRange(session.startTime, session.endTime, nextDayLabel: nextDayLabel)}';
   }
 
   /// "Mon, Wed, Fri" for a weekly rule, in the app's language.

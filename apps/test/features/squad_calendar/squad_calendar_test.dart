@@ -84,6 +84,11 @@ void main() {
       expect(SquadEventDraft.weekdaysOf('RRULE:FREQ=DAILY'), isEmpty);
     });
 
+    test('sends its category, or none', () {
+      expect(SquadEventDraft(title: 'x', startTime: start, endTime: start, categoryId: 'c1').toJson()['categoryId'], 'c1');
+      expect(SquadEventDraft(title: 'x', startTime: start, endTime: start).toJson()['categoryId'], isNull);
+    });
+
     test('sends UTC times, a trimmed title, and the squad only when creating', () {
       final draft = SquadEventDraft(title: '  Chạy ', startTime: start, endTime: start.add(const Duration(hours: 1)));
 

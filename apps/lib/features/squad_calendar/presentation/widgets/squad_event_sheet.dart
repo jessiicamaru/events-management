@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:habit_tracker/core/localization/locale_provider.dart';
+import 'package:habit_tracker/core/theme/app_theme.dart';
+import 'package:habit_tracker/core/utils/event_time_range.dart';
+import 'package:habit_tracker/features/calendar/presentation/providers/event_category_provider.dart';
+import 'package:habit_tracker/features/settings/presentation/providers/app_settings_provider.dart';
 import 'package:habit_tracker/features/squad_calendar/domain/squad_session.dart';
 import 'package:habit_tracker/features/squad_calendar/presentation/squad_calendar_style.dart';
 import 'package:habit_tracker/features/squad_calendar/presentation/squad_sessions_provider.dart';
@@ -16,6 +20,7 @@ Future<void> showSquadEventSheet(
 }) =>
     showModalBottomSheet<void>(
       context: context,
+      backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (sheetContext) => Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.of(sheetContext).viewInsets.bottom),
@@ -23,7 +28,15 @@ Future<void> showSquadEventSheet(
       ),
     );
 
+/// The repeat choices, named as the personal form names them. Only those a squad event can
+/// have: every day, or on weekdays — at most one session a day (`SquadEventRules` on the server).
+enum SquadRepeatPreset { none, daily, weekdays, weekly, custom }
+
 /// Adds an event to a squad's calendar, or changes one — for a series, every session of it.
+///
+/// Laid out as the personal event form (`CreateEventSheet`) is: same header, sections, time
+/// row and repeat menu, so the two read as one form. What a squad event cannot have — a habit,
+/// tasks, a target duration, reminders — is simply not offered.
 class SquadEventSheet extends ConsumerStatefulWidget {
   const SquadEventSheet({super.key, required this.squadId, required this.squadName, this.editing});
 
@@ -42,9 +55,11 @@ class _SquadEventSheetState extends ConsumerState<SquadEventSheet> {
   late DateTime _date;
   late TimeOfDay _start;
   late TimeOfDay _end;
-  late SquadEventRepeat _repeat;
-  late Set<int> _weekdays;
-  String? _error;
+  late SquadRepeatPreset _preset;
+
+  /// The days a custom weekly repeat runs on; 1 = Monday … 7 = Sunday.
+  late Set<int> _customDays;
+  String? _categoryId;
   bool _busy = false;
 
   bool get _isEditing => widget.editing != null;
@@ -60,16 +75,32 @@ class _SquadEventSheetState extends ConsumerState<SquadEventSheet> {
       _date = DateTime(start.year, start.month, start.day);
       _start = TimeOfDay.fromDateTime(start);
       _end = TimeOfDay.fromDateTime(end);
-      _repeat = SquadEventRepeat.of(editing.recurrenceRule);
-      _weekdays = SquadEventDraft.weekdaysOf(editing.recurrenceRule);
+      _customDays = SquadEventDraft.weekdaysOf(editing.recurrenceRule);
+      _preset = _presetOf(editing.recurrenceRule, _customDays, start.weekday);
+      _categoryId = editing.categoryId;
     } else {
       final next = clock.now().add(const Duration(hours: 1));
       _title = TextEditingController();
       _date = DateTime(next.year, next.month, next.day);
       _start = TimeOfDay(hour: next.hour, minute: 0);
       _end = TimeOfDay.fromDateTime(DateTime(2000, 1, 1, next.hour).add(_defaultLength));
-      _repeat = SquadEventRepeat.none;
-      _weekdays = {};
+      _preset = SquadRepeatPreset.none;
+      _customDays = {};
+    }
+  }
+
+  static SquadRepeatPreset _presetOf(String? rule, Set<int> days, int startWeekday) {
+    switch (SquadEventRepeat.of(rule)) {
+      case SquadEventRepeat.none:
+        return SquadRepeatPreset.none;
+      case SquadEventRepeat.daily:
+        return SquadRepeatPreset.daily;
+      case SquadEventRepeat.weekly:
+        if (days.length == SquadEventDraft.workingDays.length && days.containsAll(SquadEventDraft.workingDays)) {
+          return SquadRepeatPreset.weekdays;
+        }
+        if (days.isEmpty || (days.length == 1 && days.single == startWeekday)) return SquadRepeatPreset.weekly;
+        return SquadRepeatPreset.custom;
     }
   }
 
@@ -79,42 +110,48 @@ class _SquadEventSheetState extends ConsumerState<SquadEventSheet> {
     super.dispose();
   }
 
-  DateTime _at(TimeOfDay time) => DateTime(_date.year, _date.month, _date.day, time.hour, time.minute);
+  /// The picked day and times; an end before the start runs past midnight.
+  EventTimeRange get _range => EventTimeRange.of(_date, _start, _end);
+
+  SquadEventDraft _draft(EventTimeRange range) {
+    final (repeat, days) = switch (_preset) {
+      SquadRepeatPreset.none => (SquadEventRepeat.none, <int>{}),
+      SquadRepeatPreset.daily => (SquadEventRepeat.daily, <int>{}),
+      SquadRepeatPreset.weekdays => (SquadEventRepeat.weekly, SquadEventDraft.workingDays),
+      SquadRepeatPreset.weekly => (SquadEventRepeat.weekly, {_date.weekday}),
+      SquadRepeatPreset.custom => (SquadEventRepeat.weekly, _customDays),
+    };
+    return SquadEventDraft(
+      title: _title.text,
+      startTime: range.start,
+      endTime: range.end,
+      repeat: repeat,
+      weekdays: days,
+      categoryId: _categoryId,
+    );
+  }
+
+  void _toast(String key) =>
+      ShadToaster.of(context).show(ShadToast.destructive(title: Text(ref.read(translationsProvider).translate(key))));
 
   Future<void> _save() async {
-    final translations = ref.read(translationsProvider);
-    final start = _at(_start);
-    final end = _at(_end);
-    if (_title.text.trim().isEmpty) return setState(() => _error = translations.translate('squad_event_title_required'));
-    if (!end.isAfter(start)) return setState(() => _error = translations.translate('squad_event_end_before_start'));
+    final range = _range;
+    if (_title.text.trim().isEmpty) return _toast('event_title_empty');
+    if (range.isEmpty) return _toast('event_time_same');
 
-    final draft = SquadEventDraft(
-      title: _title.text,
-      startTime: start,
-      endTime: end,
-      repeat: _repeat,
-      weekdays: _weekdays,
-    );
-
-    setState(() {
-      _error = null;
-      _busy = true;
-    });
+    setState(() => _busy = true);
     try {
       final actions = ref.read(squadCalendarActionsProvider);
       if (_isEditing) {
-        await actions.update(widget.editing!.eventId, draft);
+        await actions.update(widget.editing!.eventId, _draft(range));
       } else {
-        await actions.create(widget.squadId, draft);
+        await actions.create(widget.squadId, _draft(range));
       }
       if (mounted) Navigator.of(context).pop();
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = translations.translate('squad_action_failed');
-        });
-      }
+      if (!mounted) return;
+      setState(() => _busy = false);
+      _toast('squad_action_failed');
     }
   }
 
@@ -128,10 +165,19 @@ class _SquadEventSheetState extends ConsumerState<SquadEventSheet> {
     if (picked != null) setState(() => _date = picked);
   }
 
-  Future<void> _pickTime({required bool start}) async {
-    final picked = await showTimePicker(context: context, initialTime: start ? _start : _end);
+  /// As in the personal form: a new start moves the end to an hour later.
+  Future<void> _pickStartTime() async {
+    final picked = await showTimePicker(context: context, initialTime: _start);
     if (picked == null) return;
-    setState(() => start ? _start = picked : _end = picked);
+    setState(() {
+      _start = picked;
+      _end = TimeOfDay(hour: (picked.hour + 1) % TimeOfDay.hoursPerDay, minute: picked.minute);
+    });
+  }
+
+  Future<void> _pickEndTime() async {
+    final picked = await showTimePicker(context: context, initialTime: _end);
+    if (picked != null) setState(() => _end = picked);
   }
 
   @override
@@ -139,110 +185,228 @@ class _SquadEventSheetState extends ConsumerState<SquadEventSheet> {
     final theme = ShadTheme.of(context);
     final translations = ref.watch(translationsProvider);
     final locale = ref.watch(localeProvider);
-    final materialLocalizations = MaterialLocalizations.of(context);
+    final brandColor = AppTheme.getBrandColor(ref.watch(appSettingsProvider).primaryColor);
+    final localeStr = locale == AppLocale.en ? 'en_US' : 'vi';
+    final categories = ref.watch(eventCategoriesProvider(squadId: widget.squadId)).value ?? const [];
+    final weekdayName = DateFormat('EEEE', localeStr).format(_date);
 
-    Widget field(String label, String value, VoidCallback onTap) => Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: theme.textTheme.muted),
-              const SizedBox(height: 4),
-              ShadButton.outline(onPressed: _busy ? null : onTap, child: Text(value)),
-            ],
+    Widget label(String key) => Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(translations.translate(key), style: theme.textTheme.small.copyWith(fontWeight: FontWeight.w600)),
+        );
+
+    Widget timeButton(TimeOfDay time, VoidCallback onPressed, {String? note}) => Expanded(
+          child: ShadButton.outline(
+            onPressed: _busy ? null : onPressed,
+            child: Row(
+              children: [
+                const Icon(LucideIcons.clock, size: 16),
+                const SizedBox(width: 8),
+                Text(time.format(context)),
+                if (note != null) ...[
+                  const SizedBox(width: 6),
+                  Text(note, style: theme.textTheme.muted),
+                ],
+              ],
+            ),
           ),
         );
 
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SquadBadge(squadId: widget.squadId, name: widget.squadName),
-            const SizedBox(height: 10),
-            Text(translations.translate(_isEditing ? 'squad_event_edit' : 'squad_event_new'), style: theme.textTheme.h4),
-            if (_isEditing && widget.editing!.repeats) ...[
-              const SizedBox(height: 4),
-              Text(translations.translate('squad_event_series_note'), style: theme.textTheme.muted),
-            ],
-            const SizedBox(height: 16),
-            ShadInput(
-              controller: _title,
-              placeholder: Text(translations.translate('squad_event_title_hint')),
-              enabled: !_busy,
+    String presetLabel(SquadRepeatPreset preset) => switch (preset) {
+          SquadRepeatPreset.none => translations.translate('does_not_repeat'),
+          SquadRepeatPreset.daily => translations.translate('every_day'),
+          SquadRepeatPreset.weekdays => translations.translate('every_weekday'),
+          SquadRepeatPreset.weekly => '${translations.translate('every_week')} $weekdayName',
+          SquadRepeatPreset.custom => translations.translate('custom_dots'),
+        };
+
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.background,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              color: brandColor,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
             ),
-            const SizedBox(height: 12),
-            Row(
+            child: Column(
               children: [
-                field(translations.translate('squad_event_date'),
-                    materialLocalizations.formatShortDate(_date), _pickDate),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                field(translations.translate('squad_event_start'), _start.format(context), () => _pickTime(start: true)),
-                const SizedBox(width: 12),
-                field(translations.translate('squad_event_end'), _end.format(context), () => _pickTime(start: false)),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Text(translations.translate('squad_event_repeat'), style: theme.textTheme.muted),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final repeat in SquadEventRepeat.values)
-                  _Choice(
-                    label: translations.translate('squad_event_repeat_${repeat.name}'),
-                    selected: _repeat == repeat,
-                    onTap: _busy ? null : () => setState(() => _repeat = repeat),
+                const SizedBox(height: 12),
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(2),
                   ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                  child: Row(
+                    children: [
+                      Text(
+                        translations.translate(_isEditing ? 'squad_event_edit' : 'squad_event_new'),
+                        style: theme.textTheme.h4.copyWith(color: Colors.white),
+                      ),
+                      const Spacer(),
+                      ShadButton.ghost(
+                        size: ShadButtonSize.sm,
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Icon(LucideIcons.x, size: 18, color: Colors.white),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
-            if (_repeat == SquadEventRepeat.weekly) ...[
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
+          ),
+          const Divider(height: 1),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (var day = DateTime.monday; day <= DateTime.sunday; day++)
-                    _Choice(
-                      label: SquadCalendarStyle.weekdays(locale, {day}),
-                      selected: _weekdays.contains(day) || (_weekdays.isEmpty && day == _date.weekday),
-                      onTap: _busy
-                          ? null
-                          : () => setState(() {
-                                final days = _weekdays.isEmpty ? {_date.weekday} : {..._weekdays};
-                                days.contains(day) ? days.remove(day) : days.add(day);
-                                _weekdays = days;
-                              }),
+                  SquadBadge(squadId: widget.squadId, name: widget.squadName),
+                  if (_isEditing && widget.editing!.repeats) ...[
+                    const SizedBox(height: 6),
+                    Text(translations.translate('squad_event_series_note'), style: theme.textTheme.muted),
+                  ],
+                  const SizedBox(height: 16),
+
+                  label('title'),
+                  ShadInput(
+                    controller: _title,
+                    enabled: !_busy,
+                    placeholder: Text(translations.translate('event_title_placeholder')),
+                  ),
+                  const SizedBox(height: 16),
+
+                  if (categories.isNotEmpty) ...[
+                    label('category'),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ShadSelect<String>(
+                        placeholder: Text(translations.translate('select_category')),
+                        // An empty id is "no category": a select cannot offer null as a choice.
+                        initialValue: _categoryId ?? '',
+                        enabled: !_busy,
+                        onChanged: (value) =>
+                            setState(() => _categoryId = (value == null || value.isEmpty) ? null : value),
+                        options: [
+                          ShadOption(value: '', child: Text(translations.translate('uncategorized'))),
+                          for (final category in categories) ShadOption(value: category.id, child: Text(category.name)),
+                        ],
+                        selectedOptionBuilder: (context, value) => Text(
+                          categories.where((c) => c.id == value).firstOrNull?.name ??
+                              translations.translate('uncategorized'),
+                        ),
+                      ),
                     ),
+                    const SizedBox(height: 16),
+                  ],
+
+                  label('date'),
+                  ShadButton.outline(
+                    width: double.infinity,
+                    onPressed: _busy ? null : _pickDate,
+                    child: Row(
+                      children: [
+                        const Icon(LucideIcons.calendar, size: 16),
+                        const SizedBox(width: 8),
+                        Text(DateFormat('EEEE, MMM d, yyyy', localeStr).format(_date)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  label('time'),
+                  Row(
+                    children: [
+                      timeButton(_start, _pickStartTime),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text('→', style: theme.textTheme.p),
+                      ),
+                      timeButton(_end, _pickEndTime,
+                          note: _range.endsNextDay ? translations.translate('event_ends_next_day') : null),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  label('repeat'),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ShadSelect<SquadRepeatPreset>(
+                      initialValue: _preset,
+                      enabled: !_busy,
+                      onChanged: (preset) {
+                        if (preset == null) return;
+                        setState(() {
+                          _preset = preset;
+                          if (preset == SquadRepeatPreset.custom && _customDays.isEmpty) _customDays = {_date.weekday};
+                        });
+                      },
+                      options: [
+                        for (final preset in SquadRepeatPreset.values)
+                          ShadOption(value: preset, child: Text(presetLabel(preset))),
+                      ],
+                      selectedOptionBuilder: (context, preset) => Text(presetLabel(preset)),
+                    ),
+                  ),
+                  if (_preset == SquadRepeatPreset.custom) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (var day = DateTime.monday; day <= DateTime.sunday; day++)
+                          _DayChoice(
+                            label: SquadCalendarStyle.weekdays(locale, {day}),
+                            selected: _customDays.contains(day),
+                            onTap: _busy
+                                ? null
+                                : () => setState(() {
+                                      final days = {..._customDays};
+                                      // A weekly repeat needs a day; the last one stays.
+                                      if (days.contains(day) && days.length > 1) {
+                                        days.remove(day);
+                                      } else {
+                                        days.add(day);
+                                      }
+                                      _customDays = days;
+                                    }),
+                          ),
+                      ],
+                    ),
+                  ],
+
+                  const SizedBox(height: 28),
+                  ShadButton(
+                    width: double.infinity,
+                    onPressed: _busy ? null : _save,
+                    child: _busy
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        : Text(translations.translate(_isEditing ? 'update_event_btn' : 'create_event_btn')),
+                  ),
+                  const SizedBox(height: 8),
                 ],
               ),
-            ],
-            if (_error != null) ...[
-              const SizedBox(height: 12),
-              Text(_error!, style: theme.textTheme.small.copyWith(color: theme.colorScheme.destructive)),
-            ],
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: ShadButton(
-                onPressed: _busy ? null : _save,
-                child: Text(translations.translate('squad_event_save')),
-              ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// A pill that is on or off.
-class _Choice extends StatelessWidget {
-  const _Choice({required this.label, required this.selected, required this.onTap});
+/// A weekday that is on or off, for a custom weekly repeat.
+class _DayChoice extends StatelessWidget {
+  const _DayChoice({required this.label, required this.selected, required this.onTap});
 
   final String label;
   final bool selected;

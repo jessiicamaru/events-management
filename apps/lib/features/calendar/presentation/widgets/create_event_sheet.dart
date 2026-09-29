@@ -14,6 +14,7 @@ import 'package:habit_tracker/features/calendar/domain/models/event_task_model.d
 import 'package:habit_tracker/features/habits/presentation/providers/habit_tasks_provider.dart';
 import 'package:habit_tracker/features/calendar/presentation/providers/event_category_provider.dart';
 import 'package:habit_tracker/core/notifications/reminder_sync_provider.dart';
+import 'package:habit_tracker/core/utils/event_time_range.dart';
 import 'package:habit_tracker/core/utils/app_constants.dart';
 import 'package:habit_tracker/features/calendar/presentation/widgets/custom_recurrence_dialog.dart';
 
@@ -313,12 +314,11 @@ class _CreateEventSheetState extends ConsumerState<CreateEventSheet> {
     }
   }
 
+  /// The picked day and times as instants; an end before the start is the next day.
+  EventTimeRange get _range => EventTimeRange.of(_startDate, _startTime, _endTime);
+
   void _updateTargetDuration() {
-    final start = DateTime(2000, 1, 1, _startTime.hour, _startTime.minute);
-    var end = DateTime(2000, 1, 1, _endTime.hour, _endTime.minute);
-    if (end.isBefore(start)) end = end.add(const Duration(days: 1));
-    final diffMins = end.difference(start).inMinutes;
-    _targetDurationController.text = diffMins.toString();
+    _targetDurationController.text = _range.length.inMinutes.toString();
   }
 
   Future<void> _submit() async {
@@ -334,23 +334,23 @@ class _CreateEventSheetState extends ConsumerState<CreateEventSheet> {
       return;
     }
 
-    setState(() => _isSubmitting = true);
+    final range = _range;
+    if (range.isEmpty) {
+      ShadToaster.of(context).show(
+        ShadToast.destructive(title: Text(translations.translate('event_time_same'))),
+      );
+      return;
+    }
 
-    final start = DateTime(
-      _startDate.year, _startDate.month, _startDate.day,
-      _startTime.hour, _startTime.minute,
-    );
-    final end = DateTime(
-      _startDate.year, _startDate.month, _startDate.day,
-      _endTime.hour, _endTime.minute,
-    );
+    setState(() => _isSubmitting = true);
 
     final event = EventModel(
       id: widget.eventToEdit?.id ?? '',
       title: title,
       habitId: _selectedHabit?.id ?? '',
-      startTime: start.toUtc(),
-      endTime: (end.isBefore(start) ? start.add(const Duration(hours: 1)) : end).toUtc(),
+      startTime: range.start.toUtc(),
+      // Past midnight is the next day. It used to become start + 1 hour, silently.
+      endTime: range.end.toUtc(),
       targetDuration: int.tryParse(_targetDurationController.text),
       isCompleted: widget.eventToEdit?.isCompleted ?? false,
       tasks: widget.eventToEdit == null ? _localTasks : null,
@@ -574,6 +574,10 @@ class _CreateEventSheetState extends ConsumerState<CreateEventSheet> {
                               const Icon(LucideIcons.clock, size: 16),
                               const SizedBox(width: 8),
                               Text(_endTime.format(context)),
+                              if (_range.endsNextDay) ...[
+                                const SizedBox(width: 6),
+                                Text(translations.translate('event_ends_next_day'), style: theme.textTheme.muted),
+                              ],
                             ],
                           ),
                         ),

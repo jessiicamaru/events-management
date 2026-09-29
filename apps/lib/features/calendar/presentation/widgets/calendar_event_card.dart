@@ -7,11 +7,13 @@ import 'package:habit_tracker/features/squad_calendar/domain/squad_session.dart'
 import 'package:habit_tracker/features/squad_calendar/presentation/widgets/squad_session_card.dart';
 import 'package:habit_tracker/features/habits/domain/models/habit_model.dart';
 import 'package:habit_tracker/core/theme/app_theme.dart';
+import 'package:habit_tracker/core/utils/time_range_format.dart';
 import 'package:habit_tracker/features/calendar/domain/models/calendar_event_style.dart';
 import 'package:habit_tracker/features/calendar/models/event_category.dart';
 import 'package:habit_tracker/features/settings/presentation/category_management_screen.dart';
 
-Widget buildCalendarEvent(BuildContext context, CalendarAppointmentDetails details, List<HabitModel> habits, List<EventCategory> categories, CalendarEventStyle style) {
+/// [nextDayLabel] marks an end that falls on the day after the start ("+1 day").
+Widget buildCalendarEvent(BuildContext context, CalendarAppointmentDetails details, List<HabitModel> habits, List<EventCategory> categories, CalendarEventStyle style, {required String nextDayLabel}) {
   final appointment = details.appointments.first;
   if (appointment is SquadSession) return SquadSessionCard(session: appointment);
   final event = appointment as EventModel;
@@ -25,7 +27,7 @@ Widget buildCalendarEvent(BuildContext context, CalendarAppointmentDetails detai
   }
   
   final theme = ShadTheme.of(context);
-  final timeString = '${DateFormat.jm().format(event.startTime.toLocal())} - ${DateFormat.jm().format(event.endTime.toLocal())}';
+  final timeString = formatTimeRange(event.startTime, event.endTime, nextDayLabel: nextDayLabel);
 
   Widget buildCard({
     required Color backgroundColor,

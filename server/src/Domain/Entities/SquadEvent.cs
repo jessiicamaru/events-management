@@ -20,7 +20,7 @@ namespace HabitTracker.Domain.Entities
         public Guid SquadId { get; set; }
         public Squad? Squad { get; set; }
 
-        /// <summary>Who made it: they, and the squad's leader, may change or delete it.</summary>
+        /// <summary>Who made it, shown on it. Only the squad's leader may change or delete it.</summary>
         public string CreatedByUserId { get; set; } = string.Empty;
 
         public string Title { get; set; } = string.Empty;

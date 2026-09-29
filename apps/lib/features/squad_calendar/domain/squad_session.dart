@@ -140,6 +140,7 @@ class SquadEventDraft {
     required this.endTime,
     this.repeat = SquadEventRepeat.none,
     this.weekdays = const {},
+    this.categoryId,
     this.reminderMinutesBefore = const [],
   });
 
@@ -150,7 +151,13 @@ class SquadEventDraft {
 
   /// 1 = Monday … 7 = Sunday, for [SquadEventRepeat.weekly].
   final Set<int> weekdays;
+
+  /// One of the squad's own categories, or none.
+  final String? categoryId;
   final List<int> reminderMinutesBefore;
+
+  /// Monday to Friday, for the weekly repeat's quick pick.
+  static const Set<int> workingDays = {1, 2, 3, 4, 5};
 
   static const List<String> _byDay = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
 
@@ -168,6 +175,7 @@ class SquadEventDraft {
         'startTime': startTime.toUtc().toIso8601String(),
         'endTime': endTime.toUtc().toIso8601String(),
         'recurrenceRule': recurrenceRule,
+        'categoryId': categoryId,
         'reminderMinutesBefore': reminderMinutesBefore,
       };
 

@@ -1,6 +1,7 @@
 import 'package:signalr_netcore/hub_connection.dart';
 import 'package:habit_tracker/core/network/api_service.dart';
 import 'package:habit_tracker/core/network/signalr_provider.dart';
+import 'package:habit_tracker/features/calendar/models/event_category.dart';
 import 'package:habit_tracker/features/squad_calendar/domain/squad_session.dart';
 
 /// The squad calendar's endpoints, recorded. Everything else on [ApiService] is unused here.
@@ -18,6 +19,12 @@ class FakeSquadCalendarApi implements ApiService {
   Object? failNext;
 
   int awardedXp = 10;
+
+  /// Each squad's own categories.
+  Map<String, List<EventCategory>> categories = {};
+
+  @override
+  Future<List<EventCategory>> fetchEventCategories({String? squadId}) async => categories[squadId] ?? const [];
 
   void _maybeFail() {
     final failure = failNext;

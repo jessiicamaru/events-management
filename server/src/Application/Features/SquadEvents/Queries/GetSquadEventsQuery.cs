@@ -11,7 +11,7 @@ namespace HabitTracker.Application.Features.SquadEvents.Queries
     /// <summary>One session on a squad's calendar, as the app draws it.</summary>
     /// <param name="Start">UTC.</param>
     /// <param name="OccurrenceDate">The local day that names this session: "yyyy-MM-dd". A check-in is filed under it.</param>
-    /// <param name="CanManage">The caller made the event or leads the squad, so may edit or delete it.</param>
+    /// <param name="CanManage">The caller leads the squad, so may edit or delete it.</param>
     /// <param name="CheckedIn">The caller has done this session.</param>
     /// <param name="DoneBy">Current members who have done it; someone who has left is not listed.</param>
     /// <param name="MemberCount">Approved members now, what <paramref name="DoneBy"/> is out of.</param>
@@ -107,7 +107,7 @@ namespace HabitTracker.Application.Features.SquadEvents.Queries
                     e.CategoryId,
                     e.CreatedByUserId,
                     squadMembers.FirstOrDefault(m => m.UserId == e.CreatedByUserId) is { } creator ? NameOf(creator) : null,
-                    e.CreatedByUserId == request.UserId || SquadAccess.CanManage(caller),
+                    SquadAccess.CanManage(caller),
                     doneIds.Contains(request.UserId),
                     squadMembers.Where(m => doneIds.Contains(m.UserId)).Select(m => new SquadEventMemberDto(m.UserId, NameOf(m))).ToList(),
                     squadMembers.Count,
