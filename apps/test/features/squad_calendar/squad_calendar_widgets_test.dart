@@ -7,6 +7,7 @@ import 'package:habit_tracker/core/providers/shared_preferences_provider.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:habit_tracker/core/network/api_service.dart';
 import 'package:habit_tracker/core/network/signalr_provider.dart';
+import 'package:habit_tracker/core/widgets/details_sheet.dart';
 import 'package:habit_tracker/features/calendar/models/event_category.dart';
 import 'package:habit_tracker/features/squad_calendar/domain/squad_session.dart';
 import 'package:habit_tracker/features/squad_calendar/presentation/widgets/squad_event_sheet.dart';
@@ -103,6 +104,34 @@ void main() {
   });
 
   group('a session\'s details', () {
+    testWidgets('slide up with the same fields as a personal event\'s', (tester) async {
+      await withClock(Clock.fixed(_now), () async {
+        await openSession(tester, FakeSquadCalendarApi.session());
+
+        expect(find.byType(DetailsSheet), findsOneWidget, reason: 'a panel from the bottom, not a dialog');
+        final screen = tester.getSize(find.byType(Scaffold).first);
+        expect(tester.getRect(find.byType(DetailsSheet)).bottom, closeTo(screen.height, 1), reason: 'anchored to the bottom');
+        for (final field in ['Date', 'Time', 'Repeat', 'Added by', 'Status', 'Close']) {
+          expect(find.text(field), findsOneWidget, reason: field);
+        }
+        expect(find.text('Monday, Sep 28, 2026'), findsOneWidget);
+        expect(find.text('0/3 done'), findsOneWidget);
+      });
+    });
+
+    testWidgets('close leaves without changing anything', (tester) async {
+      await withClock(Clock.fixed(_now), () async {
+        await openSession(tester, FakeSquadCalendarApi.session());
+
+        await tester.ensureVisible(find.text('Close'));
+        await tester.tap(find.text('Close'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(DetailsSheet), findsNothing);
+        expect(api.calls, isEmpty);
+      });
+    });
+
     testWidgets('marking it done checks in for that day and says what it earned', (tester) async {
       await withClock(Clock.fixed(_now), () async {
         await openSession(tester, FakeSquadCalendarApi.session());
@@ -360,7 +389,9 @@ void main() {
     testWidgets('lists the coming week of the squad\'s calendar', (tester) async {
       api.sessions = [FakeSquadCalendarApi.session(), FakeSquadCalendarApi.session(squadId: 'other')];
 
-      await pump(tester, child: const SingleChildScrollView(child: SquadUpcomingSection(squadId: 'squad-1', squadName: 'Chạy sáng')));
+      await pump(tester,
+          child: const SingleChildScrollView(
+              child: SquadUpcomingSection(squadId: 'squad-1', squadName: 'Chạy sáng', canAdd: true)));
 
       expect(api.calls, ['fetch:squad-1']);
       expect(find.text('Chạy bộ nhóm'), findsOneWidget);
@@ -368,9 +399,17 @@ void main() {
     });
 
     testWidgets('says so when nothing is planned', (tester) async {
-      await pump(tester, child: const SquadUpcomingSection(squadId: 'squad-1', squadName: 'Chạy sáng'));
+      await pump(tester, child: const SquadUpcomingSection(squadId: 'squad-1', squadName: 'Chạy sáng', canAdd: true));
 
       expect(find.text('Nothing planned for the next 7 days'), findsOneWidget);
+    });
+
+    testWidgets('offers adding to the calendar to the leader only', (tester) async {
+      await pump(tester, child: const SquadUpcomingSection(squadId: 'squad-1', squadName: 'Chạy sáng', canAdd: false));
+      expect(find.text('Add'), findsNothing, reason: 'a member cannot add; the server would refuse it');
+
+      await pump(tester, child: const SquadUpcomingSection(squadId: 'squad-1', squadName: 'Chạy sáng', canAdd: true));
+      expect(find.text('Add'), findsOneWidget);
     });
   });
 }

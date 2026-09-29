@@ -162,6 +162,9 @@ class AppConstants {
 
   // ── Squad calendars ──
 
+  /// A squad member's role that leads it (`SquadMember.LeaderRole` on the server).
+  static const String squadLeaderRole = 'Leader';
+
   /// The widest range `GET /squad-events` answers (`SquadEventRules.MaxRangeDays`).
   static const int squadSessionsMaxRangeDays = 62;
 

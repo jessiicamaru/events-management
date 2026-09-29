@@ -73,6 +73,32 @@ void main() {
     prefs = await SharedPreferences.getInstance();
   });
 
+  group('tasks', () {
+    testWidgets('an event not made from a habit can have its own tasks', (tester) async {
+      await tester.pumpWidget(buildTestableWidget(const CreateEventSheet()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tasks'), findsOneWidget, reason: 'the task list used to appear only once a habit was picked');
+
+      await tester.tap(find.text('Add Task'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+          find.descendant(of: find.byType(ShadDialog), matching: find.byType(EditableText)).first, 'Chuẩn bị slide');
+      await tester.tap(find.descendant(of: find.byType(ShadDialog), matching: find.text('Save')));
+      await tester.pumpAndSettle();
+      expect(find.text('Chuẩn bị slide'), findsOneWidget);
+
+      await tester.enterText(find.byType(EditableText).first, 'Họp nhóm');
+      await tester.ensureVisible(find.widgetWithText(ShadButton, 'Create Event'));
+      await tester.tap(find.widgetWithText(ShadButton, 'Create Event'));
+      await tester.pumpAndSettle();
+
+      final sent = mockApiService.lastSyncedEvent!;
+      expect(sent.habitId, isEmpty);
+      expect(sent.tasks!.map((t) => t.title), ['Chuẩn bị slide']);
+    });
+  });
+
   group('a session past midnight', () {
     EventModel evening({required DateTime end}) => EventModel(
           id: 'e1',

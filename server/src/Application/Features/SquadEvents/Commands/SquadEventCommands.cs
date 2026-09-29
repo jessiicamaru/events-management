@@ -45,7 +45,10 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
         internal string? Rule => string.IsNullOrWhiteSpace(RecurrenceRule) ? null : RecurrenceRule.Trim();
     }
 
-    /// <summary>Adds an event to a squad's calendar. Any approved member may.</summary>
+    /// <summary>
+    /// Adds an event to a squad's calendar. Only the squad's leader may: the calendar is the
+    /// squad's, and everyone in it takes part in every event.
+    /// </summary>
     public class CreateSquadEventCommand : SquadEventFields, IRequest<SquadEventResult>
     {
         public Guid SquadId { get; set; }
@@ -112,7 +115,8 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
         public async Task<SquadEventResult> Handle(CreateSquadEventCommand request, CancellationToken cancellationToken)
         {
             var membership = await _squads.GetMembershipAsync(request.SquadId, request.CallerUserId);
-            if (!SquadAccess.CanContribute(membership)) return new(SquadEventOutcome.NotFound);
+            if (!SquadAccess.CanRead(membership)) return new(SquadEventOutcome.NotFound);
+            if (!SquadAccess.CanManage(membership)) return new(SquadEventOutcome.Forbidden);
 
             var problem = await ProblemAsync(request, request.SquadId);
             if (problem != null) return SquadEventResult.Invalid(problem);

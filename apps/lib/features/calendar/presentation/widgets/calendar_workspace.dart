@@ -12,7 +12,8 @@ import 'package:habit_tracker/features/calendar/presentation/calendar_screen.dar
 import 'package:habit_tracker/features/calendar/presentation/widgets/calendar_source_filters.dart'; // For CalendarSourceFilter
 import 'package:habit_tracker/features/calendar/presentation/events_provider.dart';
 import 'package:habit_tracker/features/calendar/presentation/widgets/create_event_sheet.dart';
-import 'package:habit_tracker/features/calendar/presentation/widgets/event_details_dialog.dart';
+import 'package:habit_tracker/features/calendar/presentation/widgets/event_details_sheet.dart';
+import 'package:habit_tracker/core/widgets/details_sheet.dart';
 import 'package:habit_tracker/features/focus_session/presentation/screens/focus_screen.dart';
 import 'package:habit_tracker/features/focus_session/presentation/widgets/post_session_dialog.dart';
 import 'package:habit_tracker/features/calendar/presentation/providers/calendar_settings_provider.dart';
@@ -371,10 +372,7 @@ class _CalendarWorkspaceState extends ConsumerState<CalendarWorkspace> {
                           (h) => h.id == event.habitId, 
                           orElse: () => HabitModel(id: '', name: translations.translate('unknown_habit'), targetDays: []),
                         );
-                        final startFocus = await showDialog<bool>(
-                          context: context,
-                          builder: (context) => EventDetailsDialog(event: event, habit: habit),
-                        );
+                        final startFocus = await showDetailsSheet<bool>(context, EventDetailsSheet(event: event, habit: habit));
 
                         if (startFocus == true && context.mounted) {
                           final focusResult = await Navigator.of(context).push<Map<String, int>>(

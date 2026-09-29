@@ -19,7 +19,7 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
 
         private static readonly DateOnly Monday = new(2026, 9, 28);
 
-        private CreateSquadEventCommand Create(string caller = Member, Action<CreateSquadEventCommand>? change = null)
+        private CreateSquadEventCommand Create(string caller = Leader, Action<CreateSquadEventCommand>? change = null)
         {
             var command = new CreateSquadEventCommand
             {
@@ -56,10 +56,20 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
             var saved = _f.Events.Items.Single();
             saved.Id.Should().Be(result.Id!.Value);
             saved.SquadId.Should().Be(_f.Squad.Id);
-            saved.CreatedByUserId.Should().Be(Member, "the caller from the token");
+            saved.CreatedByUserId.Should().Be(Leader, "the caller from the token");
             saved.Title.Should().Be("Chạy bộ nhóm");
             saved.ReminderMinutesBefore.Should().Equal(15);
             _f.Published.Select(p => p.SquadId).Should().Equal(_f.Squad.Id);
+        }
+
+        [Fact]
+        public async Task Create_ShouldBeForTheLeaderOnly_NotAnyMember()
+        {
+            var result = await _f.Handlers.Handle(Create(Member), CancellationToken.None);
+
+            result.Outcome.Should().Be(SquadEventOutcome.Forbidden);
+            _f.Events.Items.Should().BeEmpty();
+            _f.Published.Should().BeEmpty();
         }
 
         [Theory]

@@ -483,18 +483,17 @@ class _CreateEventSheetState extends ConsumerState<CreateEventSheet> {
                       onSelect: _fillFromHabit,
                     ),
 
-                  if (_selectedHabit != null || widget.eventToEdit != null) ...[
-                    const SizedBox(height: 16),
-                    EventTasksEditor(
-                      eventId: widget.eventToEdit?.id,
-                      localTasks: _localTasks,
-                      onLocalTasksChanged: (tasks) {
-                        setState(() {
-                          _localTasks = tasks;
-                        });
-                      },
-                    ),
-                  ],
+                  // Any event can have tasks: a habit only fills them in to start from.
+                  const SizedBox(height: 16),
+                  EventTasksEditor(
+                    eventId: widget.eventToEdit?.id,
+                    localTasks: _localTasks,
+                    onLocalTasksChanged: (tasks) {
+                      setState(() {
+                        _localTasks = tasks;
+                      });
+                    },
+                  ),
 
                   const SizedBox(height: 16),
                   // Title field
