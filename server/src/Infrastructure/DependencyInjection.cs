@@ -39,6 +39,7 @@ public static class DependencyInjection
         services.AddScoped<IEventCategoryRepository, EventCategoryRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<ISquadRepository, SquadRepository>();
+        services.AddScoped<ISquadEventRepository, SquadEventRepository>();
         services.AddScoped<IHabitTaskRepository, HabitTaskRepository>();
         services.AddScoped<IEventTaskRepository, EventTaskRepository>();
         services.AddScoped<IGoogleCalendarSyncCacheRepository, GoogleCalendarSyncCacheRepository>();

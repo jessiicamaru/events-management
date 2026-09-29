@@ -14,6 +14,9 @@ namespace HabitTracker.Infrastructure.Data
         /// </summary>
         public const string OneEventPerSeriesDayIndex = "UX_Events_ParentEventId_ExceptionMinute";
 
+        /// <summary>One check-in per member per day of a squad event; see <c>SquadEventRepository.TryAddCheckInAsync</c>.</summary>
+        public const string OneCheckInPerMemberDayIndex = "UX_SquadEventCheckIns_Event_User_Date";
+
         public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : base(options) { }
 
         public DbSet<Habit> Habits { get; set; } = null!;
@@ -29,6 +32,8 @@ namespace HabitTracker.Infrastructure.Data
         public DbSet<Squad> Squads { get; set; } = null!;
         public DbSet<SquadMember> SquadMembers { get; set; } = null!;
         public DbSet<SquadChatMessage> SquadChatMessages { get; set; } = null!;
+        public DbSet<SquadEvent> SquadEvents { get; set; } = null!;
+        public DbSet<SquadEventCheckIn> SquadEventCheckIns { get; set; } = null!;
 
         public DbSet<AssistantConversation> AssistantConversations { get; set; } = null!;
         public DbSet<AssistantMessage> AssistantMessages { get; set; } = null!;
@@ -175,6 +180,33 @@ namespace HabitTracker.Infrastructure.Data
                       .HasForeignKey(e => e.ConversationId)
                       .OnDelete(DeleteBehavior.Cascade);
                 entity.HasIndex(e => e.ConversationId);
+            });
+
+            modelBuilder.Entity<SquadEvent>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Title).IsRequired().HasMaxLength(100);
+                entity.Property(e => e.CreatedByUserId).IsRequired();
+                // The calendar belongs to the squad: it goes when the squad goes, not when its
+                // creator leaves.
+                entity.HasOne(e => e.Squad)
+                      .WithMany()
+                      .HasForeignKey(e => e.SquadId)
+                      .OnDelete(DeleteBehavior.Cascade);
+                entity.HasIndex(e => new { e.SquadId, e.StartTime });
+            });
+
+            modelBuilder.Entity<SquadEventCheckIn>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.UserId).IsRequired();
+                entity.HasOne(e => e.SquadEvent)
+                      .WithMany()
+                      .HasForeignKey(e => e.SquadEventId)
+                      .OnDelete(DeleteBehavior.Cascade);
+                entity.HasIndex(e => new { e.SquadEventId, e.UserId, e.OccurrenceDate })
+                      .IsUnique()
+                      .HasDatabaseName(OneCheckInPerMemberDayIndex);
             });
 
             modelBuilder.Entity<UserAiSettings>(entity =>

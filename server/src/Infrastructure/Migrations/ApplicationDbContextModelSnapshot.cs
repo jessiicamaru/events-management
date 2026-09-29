@@ -620,6 +620,87 @@ namespace Infrastructure.Migrations
                     b.ToTable("SquadChatMessages");
                 });
 
+            modelBuilder.Entity("HabitTracker.Domain.Entities.SquadEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("EndTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RecurrenceExceptionDates")
+                        .HasColumnType("text");
+
+                    b.Property<string>("RecurrenceRule")
+                        .HasColumnType("text");
+
+                    b.PrimitiveCollection<List<int>>("ReminderMinutesBefore")
+                        .IsRequired()
+                        .HasColumnType("integer[]");
+
+                    b.Property<Guid>("SquadId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("StartTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SquadId", "StartTime");
+
+                    b.ToTable("SquadEvents");
+                });
+
+            modelBuilder.Entity("HabitTracker.Domain.Entities.SquadEventCheckIn", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AwardedXp")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("OccurrenceDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("SquadEventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SquadEventId", "UserId", "OccurrenceDate")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SquadEventCheckIns_Event_User_Date");
+
+                    b.ToTable("SquadEventCheckIns");
+                });
+
             modelBuilder.Entity("HabitTracker.Domain.Entities.SquadMember", b =>
                 {
                     b.Property<Guid>("SquadId")
@@ -967,6 +1048,28 @@ namespace Infrastructure.Migrations
                     b.Navigation("Sender");
 
                     b.Navigation("Squad");
+                });
+
+            modelBuilder.Entity("HabitTracker.Domain.Entities.SquadEvent", b =>
+                {
+                    b.HasOne("HabitTracker.Domain.Entities.Squad", "Squad")
+                        .WithMany()
+                        .HasForeignKey("SquadId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Squad");
+                });
+
+            modelBuilder.Entity("HabitTracker.Domain.Entities.SquadEventCheckIn", b =>
+                {
+                    b.HasOne("HabitTracker.Domain.Entities.SquadEvent", "SquadEvent")
+                        .WithMany()
+                        .HasForeignKey("SquadEventId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SquadEvent");
                 });
 
             modelBuilder.Entity("HabitTracker.Domain.Entities.SquadMember", b =>

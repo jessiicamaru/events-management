@@ -119,25 +119,8 @@ namespace HabitTracker.Application.Features.Events.Commands
             return -refund;
         }
 
-        private async Task ApplyXpAsync(string userId, int xpDelta)
-        {
-            var user = await _userRepository.GetByIdAsync(userId);
-            if (user == null) return;
-
-            user.TotalXP = Math.Max(0, user.TotalXP + xpDelta);
-            await _userRepository.UpdateAsync(user);
-
-            var squads = await _squadRepository.GetSquadsByUserIdAsync(user.Id);
-            foreach (var squad in squads)
-            {
-                var membership = await _squadRepository.GetMembershipAsync(squad.Id, user.Id);
-                if (membership != null && membership.XpContributionEnabled && membership.IsApproved)
-                {
-                    squad.TotalSquadXP = Math.Max(0, squad.TotalSquadXP + xpDelta);
-                    await _squadRepository.UpdateAsync(squad);
-                }
-            }
-        }
+        private Task ApplyXpAsync(string userId, int xpDelta) =>
+            XpLedger.ApplyAsync(_userRepository, _squadRepository, userId, xpDelta);
 
         /// <summary>
         /// Recomputes the habit's streaks from its own completed events. The toggled event is
