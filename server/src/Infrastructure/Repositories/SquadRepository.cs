@@ -56,6 +56,13 @@ namespace HabitTracker.Infrastructure.Repositories
                 .ToListAsync();
         }
 
+        public Task<List<SquadMember>> GetPendingRequestsOfUserAsync(string userId) =>
+            _context.SquadMembers
+                .Include(sm => sm.Squad)
+                .Where(sm => sm.UserId == userId && !sm.IsApproved)
+                .OrderBy(sm => sm.JoinedAt)
+                .ToListAsync();
+
         public async Task<Squad> CreateSquadAsync(Squad squad, string adminUserId)
         {
             _context.Squads.Add(squad);

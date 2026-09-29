@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using HabitTracker.Application.Features.Squads.Events;
 using HabitTracker.Domain.Interfaces;
 using MediatR;
 
@@ -18,10 +19,12 @@ namespace HabitTracker.Application.Features.Squads.Commands
     public class UpdateMemberSettingsCommandHandler : IRequestHandler<UpdateMemberSettingsCommand>
     {
         private readonly ISquadRepository _repository;
+        private readonly IPublisher _publisher;
 
-        public UpdateMemberSettingsCommandHandler(ISquadRepository repository)
+        public UpdateMemberSettingsCommandHandler(ISquadRepository repository, IPublisher publisher)
         {
             _repository = repository;
+            _publisher = publisher;
         }
 
         public async Task Handle(UpdateMemberSettingsCommand request, CancellationToken cancellationToken)
@@ -32,11 +35,13 @@ namespace HabitTracker.Application.Features.Squads.Commands
                 throw new Exception("Membership not found or not approved");
             }
 
-            membership.Nickname = request.Nickname;
+            // The same limit as renaming a member (SquadRules): this path had none.
+            membership.Nickname = SquadRules.Nickname(request.Nickname);
             membership.IsMuted = request.IsMuted;
             membership.XpContributionEnabled = request.XpContributionEnabled;
 
             await _repository.UpdateMemberAsync(membership);
+            await _publisher.Publish(new SquadChangedEvent(request.SquadId), cancellationToken);
         }
     }
 }

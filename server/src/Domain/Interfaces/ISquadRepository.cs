@@ -12,6 +12,9 @@ namespace HabitTracker.Domain.Interfaces
         Task<List<SquadMember>> GetSquadMembersAsync(Guid squadId);
         Task<SquadMember?> GetMembershipAsync(Guid squadId, string userId);
         Task<List<SquadMember>> GetPendingMembersAsync(Guid squadId);
+
+        /// <summary><paramref name="userId"/>'s requests to join that no leader has answered yet, with their squads.</summary>
+        Task<List<SquadMember>> GetPendingRequestsOfUserAsync(string userId);
         Task<Squad> CreateSquadAsync(Squad squad, string adminUserId);
         Task AddMemberAsync(Guid squadId, string userId, string role, bool isApproved);
         Task<int> GetMemberCountAsync(Guid squadId);

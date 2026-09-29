@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using HabitTracker.Application.Common;
+using HabitTracker.Application.Features.Squads.Events;
 using HabitTracker.Domain.Entities;
 using HabitTracker.Domain.Interfaces;
 using MediatR;
@@ -20,10 +21,12 @@ namespace HabitTracker.Application.Features.Squads.Commands
     public class UpdateSquadSettingsCommandHandler : IRequestHandler<UpdateSquadSettingsCommand>
     {
         private readonly ISquadRepository _repository;
+        private readonly IPublisher _publisher;
 
-        public UpdateSquadSettingsCommandHandler(ISquadRepository repository)
+        public UpdateSquadSettingsCommandHandler(ISquadRepository repository, IPublisher publisher)
         {
             _repository = repository;
+            _publisher = publisher;
         }
 
         public async Task Handle(UpdateSquadSettingsCommand request, CancellationToken cancellationToken)
@@ -53,6 +56,7 @@ namespace HabitTracker.Application.Features.Squads.Commands
             squad.RequireApproval = request.RequireApproval;
 
             await _repository.UpdateAsync(squad);
+            await _publisher.Publish(new SquadChangedEvent(request.SquadId), cancellationToken);
         }
     }
 }

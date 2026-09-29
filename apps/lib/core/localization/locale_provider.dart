@@ -1149,6 +1149,16 @@ class AppTranslations {
       AppLocale.en: '{name} is now the leader.',
       AppLocale.vi: '{name} giờ là trưởng nhóm.',
     },
+    'squad_pending_title': {AppLocale.en: 'Waiting to join', AppLocale.vi: 'Đang chờ duyệt'},
+    'squad_pending_waiting': {
+      AppLocale.en: 'Waiting for the leader to approve',
+      AppLocale.vi: 'Đang chờ trưởng nhóm duyệt',
+    },
+    'squad_pending_withdraw': {AppLocale.en: 'Withdraw', AppLocale.vi: 'Huỷ yêu cầu'},
+    'squad_pending_withdrawn': {
+      AppLocale.en: 'Your request to join {name} was withdrawn.',
+      AppLocale.vi: 'Đã huỷ yêu cầu tham gia {name}.',
+    },
     'squad_action_failed': {AppLocale.en: 'That did not work. Try again.', AppLocale.vi: 'Chưa làm được, thử lại nhé.'},
 
     // Heatmap labels

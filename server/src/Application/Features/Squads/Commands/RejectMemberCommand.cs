@@ -45,6 +45,7 @@ namespace HabitTracker.Application.Features.Squads.Commands
 
             await _repository.RemoveMemberAsync(request.SquadId, request.TargetUserId);
             await _publisher.Publish(new SquadMembersRemovedEvent(request.SquadId, new[] { request.TargetUserId }), cancellationToken);
+            await _publisher.Publish(new SquadChangedEvent(request.SquadId), cancellationToken);
         }
     }
 }

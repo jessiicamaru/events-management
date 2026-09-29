@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:habit_tracker/core/network/api_service.dart';
 import 'package:habit_tracker/features/squads/domain/models/squad_model.dart';
+import 'package:habit_tracker/features/squads/domain/models/pending_squad_request.dart';
 import 'package:habit_tracker/features/auth/presentation/providers/auth_provider.dart';
 
 // List of all squads the user belongs to
@@ -29,6 +30,43 @@ class SquadsListNotifier extends AsyncNotifier<List<MySquadSummaryModel>> {
   Future<void> refresh() async {
     state = const AsyncValue.loading();
     state = await AsyncValue.guard(() => _fetchList());
+  }
+
+  /// Fetches the list again without showing it loading, for a change the server announced. A
+  /// failure keeps the list shown: nobody asked for this fetch, so nobody is told it failed.
+  Future<void> reload() async {
+    try {
+      state = AsyncData(await _fetchList());
+    } catch (_) {}
+  }
+}
+
+/// The user's requests to join that are still waiting for a leader. The squad list shows only
+/// approved memberships, so a request had nowhere to be seen or withdrawn.
+final pendingSquadRequestsProvider =
+    AsyncNotifierProvider<PendingSquadRequests, List<PendingSquadRequest>>(PendingSquadRequests.new);
+
+class PendingSquadRequests extends AsyncNotifier<List<PendingSquadRequest>> {
+  @override
+  Future<List<PendingSquadRequest>> build() async {
+    final authState = ref.watch(authProvider);
+    if (authState.value == null) {
+      return authState.isLoading ? Completer<List<PendingSquadRequest>>().future : const [];
+    }
+    return ref.read(apiServiceProvider).fetchMyPendingRequests();
+  }
+
+  /// Fetches again without showing it loading; a failure keeps what is shown.
+  Future<void> reload() async {
+    try {
+      state = AsyncData(await ref.read(apiServiceProvider).fetchMyPendingRequests());
+    } catch (_) {}
+  }
+
+  /// Withdraws the request to join [squadId]; throws when the server refuses.
+  Future<void> withdraw(String squadId) async {
+    await ref.read(apiServiceProvider).leaveSquad(squadId);
+    state = AsyncData([for (final r in state.value ?? const <PendingSquadRequest>[]) if (r.squadId != squadId) r]);
   }
 }
 
@@ -82,6 +120,16 @@ class ActiveSquadNotifier extends AsyncNotifier<SquadModel?> {
     return _fetchDetails(activeId);
   }
 
+  /// Fetches [squadId] again, if it is the squad shown, without showing it loading — for a change
+  /// the server announced. A squad the user is no longer in comes back as null. A failure keeps
+  /// what is shown.
+  Future<void> reload(String squadId) async {
+    if (ref.read(activeSquadIdProvider) != squadId) return;
+    try {
+      state = AsyncData(await _fetchDetails(squadId));
+    } catch (_) {}
+  }
+
   Future<SquadModel?> _fetchDetails(String squadId) async {
     final api = ref.read(apiServiceProvider);
     return await api.fetchSquadDetails(squadId);
@@ -108,6 +156,7 @@ class ActiveSquadNotifier extends AsyncNotifier<SquadModel?> {
   Future<bool> joinSquad(String squadId) async {
     final approved = await ref.read(apiServiceProvider).joinSquad(squadId);
     await ref.read(squadsListProvider.notifier).refresh();
+    if (!approved) await ref.read(pendingSquadRequestsProvider.notifier).reload();
     if (approved) ref.read(activeSquadIdProvider.notifier).state = squadId;
     return approved;
   }

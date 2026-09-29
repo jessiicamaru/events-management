@@ -174,6 +174,9 @@ class AppConstants {
   /// The server's push when a squad's calendar changes (`SquadCalendarUpdatedEventHandler.MethodName`).
   static const String squadCalendarUpdatedEvent = 'SquadCalendarUpdated';
 
+  /// The server's push when a squad's members, leader or settings change (`SquadChangedEventHandler.MethodName`).
+  static const String squadChangedEvent = 'SquadChanged';
+
   /// The server's push to the member a poke or reaction is for (`SocialHub.ReceivePokeMethod`).
   static const String squadPokeReceivedEvent = 'ReceivePoke';
 

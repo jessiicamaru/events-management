@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using HabitTracker.Application.Common;
 using HabitTracker.Application.Features.SquadEvents.Events;
+using HabitTracker.Application.Features.Squads.Events;
 using HabitTracker.Domain.Entities;
 using HabitTracker.Domain.Interfaces;
 using MediatR;
@@ -54,6 +55,7 @@ namespace HabitTracker.Application.Features.Squads.Commands
 
             // Who may edit the squad's calendar changed with it; members' apps reload it.
             await _publisher.Publish(new SquadCalendarUpdatedEvent(request.SquadId), cancellationToken);
+            await _publisher.Publish(new SquadChangedEvent(request.SquadId), cancellationToken);
         }
     }
 }

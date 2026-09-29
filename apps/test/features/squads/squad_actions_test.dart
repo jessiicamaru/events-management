@@ -11,7 +11,11 @@ import 'package:habit_tracker/features/auth/presentation/providers/auth_provider
 import 'package:habit_tracker/features/profile/domain/models/user_profile_model.dart';
 import 'package:habit_tracker/features/squad_calendar/domain/squad_session.dart';
 import 'package:habit_tracker/features/profile/presentation/providers/user_profile_provider.dart';
+import 'package:habit_tracker/features/squads/domain/models/pending_squad_request.dart';
 import 'package:habit_tracker/features/squads/domain/models/squad_model.dart';
+import 'package:habit_tracker/features/squads/presentation/providers/squad_live_updates_provider.dart';
+import 'package:signalr_netcore/signalr_client.dart';
+import 'package:habit_tracker/core/utils/app_constants.dart';
 import 'package:habit_tracker/features/squads/presentation/providers/squad_chat_provider.dart';
 import 'package:habit_tracker/features/squads/presentation/providers/squad_pokes_provider.dart';
 import 'package:habit_tracker/features/squads/presentation/providers/squad_provider.dart';
@@ -66,18 +70,48 @@ class _FakeSquadApi implements ApiService {
   Object? refuse;
   final List<String> calls = [];
 
+  /// The user's unanswered requests; a withdrawal removes one.
+  List<PendingSquadRequest> pending = [];
+
+  /// How often each read was made, to see what a pushed change fetches again.
+  int detailFetches = 0;
+  int listFetches = 0;
+  int pendingFetches = 0;
+
+  /// When set, reads fail: a background reload must keep what is shown.
+  Object? failReads;
+
   Future<void> _change(String call) async {
     calls.add(call);
     if (refuse != null) throw refuse!;
   }
 
-  @override
-  Future<SquadModel?> fetchSquadDetails(String squadId) async => squad;
+  /// Whether the user is still in [squad]; the server answers 404, read as null, once they are not.
+  bool stillIn = true;
 
   @override
-  Future<List<MySquadSummaryModel>> fetchMySquads() async => [
-        MySquadSummaryModel(id: squad.id, name: squad.name, memberCount: squad.members.length, maxMembers: 5, totalSquadXP: 0),
-      ];
+  Future<SquadModel?> fetchSquadDetails(String squadId) async {
+    detailFetches++;
+    if (failReads != null) throw failReads!;
+    return stillIn ? squad : null;
+  }
+
+  @override
+  Future<List<MySquadSummaryModel>> fetchMySquads() async {
+    listFetches++;
+    if (failReads != null) throw failReads!;
+    return [
+      if (stillIn)
+        MySquadSummaryModel(id: squad.id, name: squad.name, memberCount: squad.members.length, maxMembers: 5, totalSquadXP: squad.totalSquadXP),
+    ];
+  }
+
+  @override
+  Future<List<PendingSquadRequest>> fetchMyPendingRequests() async {
+    pendingFetches++;
+    if (failReads != null) throw failReads!;
+    return pending;
+  }
 
   /// Whether a join makes the caller a member at once, or waits for approval.
   bool joinApproved = true;
@@ -108,7 +142,10 @@ class _FakeSquadApi implements ApiService {
   Future<void> changeLeader(String squadId, String targetUserId) => _change('leader:$targetUserId');
 
   @override
-  Future<void> leaveSquad(String squadId) => _change('leave:$squadId');
+  Future<void> leaveSquad(String squadId) async {
+    await _change('leave:$squadId');
+    pending = [for (final r in pending) if (r.squadId != squadId) r];
+  }
 
   @override
   Future<void> deleteSquad(String squadId) => _change('delete:$squadId');
@@ -150,6 +187,36 @@ class _FakePokes extends SquadPokes {
   }
 
   void receive(SquadPoke poke) => state = poke;
+}
+
+/// The app-wide connection, as far as the squad screens use it: handlers to register, and a way
+/// for a test to push what the server would.
+class _FakeHub implements HubConnection {
+  final Map<String, List<MethodInvocationFunc>> handlers = {};
+
+  @override
+  void on(String methodName, MethodInvocationFunc newMethod) => (handlers[methodName] ??= []).add(newMethod);
+
+  @override
+  void off(String methodName, {MethodInvocationFunc? method}) => handlers[methodName]?.remove(method);
+
+  void push(String methodName, List<Object?> args) {
+    for (final handler in [...?handlers[methodName]]) {
+      handler(args);
+    }
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _HubProvider extends SignalrConnection {
+  _HubProvider(this.hub);
+
+  final _FakeHub hub;
+
+  @override
+  Future<HubConnection?> build() async => hub;
 }
 
 class _FakeChat extends ValueNotifier<SquadChatState> implements SquadChat {
@@ -336,10 +403,11 @@ void main() {
       expect(find.text('A squad needs a name of at most 50 characters.'), findsOneWidget);
     });
 
-    testWidgets('a join waiting for approval says so', (tester) async {
+    testWidgets('a join waiting for approval says so, and lists the request', (tester) async {
       api.joinApproved = false;
       await pump(tester, const SquadsListScreen());
 
+      api.pending = [PendingSquadRequest(squadId: 's2', squadName: 'Bơi', requestedAt: DateTime.utc(2026, 9, 30))];
       await tester.tap(find.byTooltip('Join Squad'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(EditableText), ' s2 ');
@@ -348,6 +416,31 @@ void main() {
 
       expect(api.calls, ['join:s2']);
       expect(find.text('Your request is waiting for the leader to approve it.'), findsOneWidget);
+      expect(find.text('Bơi'), findsOneWidget, reason: 'a request used to be nowhere to be seen');
+    });
+
+    testWidgets('a request still waiting is listed, and can be withdrawn', (tester) async {
+      api.pending = [PendingSquadRequest(squadId: 's2', squadName: 'Bơi', requestedAt: DateTime.utc(2026, 9, 30))];
+      await pump(tester, const SquadsListScreen());
+
+      expect(find.text('Waiting to join'), findsOneWidget);
+      expect(find.text('Bơi'), findsOneWidget);
+      expect(find.text('Chạy sáng'), findsOneWidget, reason: 'the squads the user is in, below');
+
+      await tester.tap(find.text('Withdraw'));
+      await tester.pumpAndSettle();
+
+      expect(api.calls, ['leave:s2'], reason: 'withdrawing is leaving a squad one was never let into');
+      expect(find.text('Bơi'), findsNothing);
+      expect(find.text('Your request to join Bơi was withdrawn.'), findsOneWidget);
+    });
+
+    testWidgets('someone with only a request waiting sees it, not the empty page', (tester) async {
+      api.stillIn = false;
+      api.pending = [PendingSquadRequest(squadId: 's2', squadName: 'Bơi', requestedAt: DateTime.utc(2026, 9, 30))];
+      await pump(tester, const SquadsListScreen());
+
+      expect(find.text('Bơi'), findsOneWidget);
     });
   });
 
@@ -429,6 +522,89 @@ void main() {
 
       expect(find.text('Chat disconnected, reconnecting…'), findsOneWidget);
       expect(find.textContaining('1006'), findsNothing);
+    });
+  });
+
+  group('changes other members make', () {
+    late _FakeHub hub;
+    late ProviderContainer container;
+
+    setUp(() async {
+      hub = _FakeHub();
+      container = ProviderContainer(overrides: [
+        ...signedInOverrides,
+        apiServiceProvider.overrideWithValue(api),
+        activeSquadIdProvider.overrideWith(_ActiveId.new),
+        signalrConnectionProvider.overrideWith(() => _HubProvider(hub)),
+      ]);
+      addTearDown(container.dispose);
+      await container.read(authProvider.future);
+      await container.read(signalrConnectionProvider.future);
+      container.listen(squadLiveUpdatesProvider, (_, _) {});
+      await container.read(activeSquadProvider.future);
+      await container.read(squadsListProvider.future);
+      await container.read(pendingSquadRequestsProvider.future);
+    });
+
+    Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+    test('a squad change reloads the list, the requests and the squad shown', () async {
+      final before = (api.detailFetches, api.listFetches, api.pendingFetches);
+      api.squad = _squad([...api.squad.members, _member('an')]);
+
+      hub.push(AppConstants.squadChangedEvent, [_squadId]);
+      await settle();
+
+      expect((api.detailFetches, api.listFetches, api.pendingFetches), (before.$1 + 1, before.$2 + 1, before.$3 + 1));
+      expect(container.read(activeSquadProvider).value!.members.map((m) => m.userId), contains('an'),
+          reason: 'the leader never saw a new member or request arrive');
+    });
+
+    test('a check-in elsewhere updates the squad\'s XP on screen', () async {
+      api.squad = api.squad.copyWith(totalSquadXP: 10);
+
+      hub.push(AppConstants.squadCalendarUpdatedEvent, [_squadId]);
+      await settle();
+
+      expect(container.read(activeSquadProvider).value!.totalSquadXP, 10);
+    });
+
+    test('a change to another squad leaves the squad shown alone', () async {
+      final before = api.detailFetches;
+
+      hub.push(AppConstants.squadChangedEvent, ['another']);
+      await settle();
+
+      expect(api.detailFetches, before);
+    });
+
+    test('a member who was removed sees the squad go', () async {
+      api.stillIn = false;
+
+      hub.push(AppConstants.squadCalendarUpdatedEvent, [_squadId]);
+      await settle();
+
+      expect(container.read(activeSquadProvider).value, isNull);
+      expect(container.read(squadsListProvider).value, isEmpty);
+    });
+
+    test('a reload that fails keeps what is shown, without an error', () async {
+      final shown = container.read(activeSquadProvider).value;
+      api.failReads = StateError('offline');
+
+      hub.push(AppConstants.squadChangedEvent, [_squadId]);
+      await settle();
+
+      expect(container.read(activeSquadProvider).value, shown);
+      expect(container.read(activeSquadProvider).hasError, isFalse);
+      expect(container.read(squadsListProvider).value, isNotEmpty);
+    });
+
+    test('the handlers go when the connection does', () async {
+      container.invalidate(squadLiveUpdatesProvider);
+      await settle();
+      container.read(squadLiveUpdatesProvider);
+      expect(hub.handlers[AppConstants.squadChangedEvent], hasLength(1), reason: 'not one more per rebuild');
     });
   });
 
