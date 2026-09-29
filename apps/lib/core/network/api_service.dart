@@ -202,6 +202,13 @@ class ApiService {
   Future<void> undoSquadCheckIn(String eventId, String occurrenceDate) =>
       _dio.delete('/squad-events/$eventId/check-ins/$occurrenceDate');
 
+  /// Ticks one of a squad event's tasks for the caller at the session on [occurrenceDate], or
+  /// takes the tick back.
+  Future<void> setSquadTaskDone(String eventId, String taskId, String occurrenceDate, {required bool done}) {
+    final path = '/squad-events/$eventId/tasks/$taskId/checks/$occurrenceDate';
+    return done ? _dio.post(path) : _dio.delete(path);
+  }
+
   Future<List<MySquadSummaryModel>> fetchMySquads() async {
     final response = await _dio.get('/squads/list');
     return (response.data as List)

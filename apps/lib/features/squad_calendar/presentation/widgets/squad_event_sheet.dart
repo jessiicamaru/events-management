@@ -10,6 +10,7 @@ import 'package:habit_tracker/features/settings/presentation/providers/app_setti
 import 'package:habit_tracker/features/squad_calendar/domain/squad_session.dart';
 import 'package:habit_tracker/features/squad_calendar/presentation/squad_calendar_style.dart';
 import 'package:habit_tracker/features/squad_calendar/presentation/squad_sessions_provider.dart';
+import 'package:habit_tracker/features/squad_calendar/presentation/widgets/squad_tasks_editor.dart';
 
 /// Opens the form that adds an event to [squadId]'s calendar, or with [editing] changes one.
 Future<void> showSquadEventSheet(
@@ -60,6 +61,9 @@ class _SquadEventSheetState extends ConsumerState<SquadEventSheet> {
   /// The days a custom weekly repeat runs on; 1 = Monday … 7 = Sunday.
   late Set<int> _customDays;
   String? _categoryId;
+
+  /// The event's tasks as the form holds them; saving replaces the event's list with these.
+  List<SquadTaskDraft> _tasks = const [];
   bool _busy = false;
 
   bool get _isEditing => widget.editing != null;
@@ -78,6 +82,7 @@ class _SquadEventSheetState extends ConsumerState<SquadEventSheet> {
       _customDays = SquadEventDraft.weekdaysOf(editing.recurrenceRule);
       _preset = _presetOf(editing.recurrenceRule, _customDays, start.weekday);
       _categoryId = editing.categoryId;
+      _tasks = [for (final task in editing.tasks) SquadTaskDraft.of(task)];
     } else {
       final next = clock.now().add(const Duration(hours: 1));
       _title = TextEditingController();
@@ -128,6 +133,7 @@ class _SquadEventSheetState extends ConsumerState<SquadEventSheet> {
       repeat: repeat,
       weekdays: days,
       categoryId: _categoryId,
+      tasks: _tasks,
     );
   }
 
@@ -276,6 +282,14 @@ class _SquadEventSheetState extends ConsumerState<SquadEventSheet> {
                     const SizedBox(height: 6),
                     Text(translations.translate('squad_event_series_note'), style: theme.textTheme.muted),
                   ],
+                  const SizedBox(height: 16),
+
+                  // Where the personal form has its tasks: before the title.
+                  SquadTasksEditor(
+                    tasks: _tasks,
+                    enabled: !_busy,
+                    onChanged: (tasks) => setState(() => _tasks = tasks),
+                  ),
                   const SizedBox(height: 16),
 
                   label('title'),

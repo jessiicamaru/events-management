@@ -36,5 +36,28 @@ namespace HabitTracker.Domain.Interfaces
 
         /// <summary>Moves every check-in of a single event from one day to another, when the event moves.</summary>
         Task MoveCheckInsAsync(Guid eventId, DateOnly from, DateOnly to);
+
+        /// <summary>The tasks of <paramref name="eventIds"/>, in each event's order.</summary>
+        Task<List<SquadEventTask>> GetTasksAsync(IReadOnlyCollection<Guid> eventIds);
+
+        /// <summary>
+        /// Makes <paramref name="eventId"/>'s tasks exactly <paramref name="tasks"/>, in that order:
+        /// one naming an existing task of the event keeps it — and who ticked it — and takes the
+        /// new fields; the rest are added; tasks left out go, their ticks with them.
+        /// </summary>
+        Task ReplaceTasksAsync(Guid eventId, IReadOnlyList<SquadEventTaskFields> tasks);
+
+        /// <summary>Ticks on <paramref name="taskIds"/> for days in [<paramref name="from"/>, <paramref name="to"/>].</summary>
+        Task<List<SquadEventTaskCheck>> GetTaskChecksAsync(IReadOnlyCollection<Guid> taskIds, DateOnly from, DateOnly to);
+
+        Task<SquadEventTaskCheck?> GetTaskCheckAsync(Guid taskId, string userId, DateOnly occurrenceDate);
+
+        /// <summary>Adds a tick; false when this member already ticked it that day, instead of throwing.</summary>
+        Task<bool> TryAddTaskCheckAsync(SquadEventTaskCheck check);
+
+        Task DeleteTaskCheckAsync(SquadEventTaskCheck check);
+
+        /// <summary>Moves every tick on a single event's tasks from one day to another, when the event moves.</summary>
+        Task MoveTaskChecksAsync(Guid eventId, DateOnly from, DateOnly to);
     }
 }

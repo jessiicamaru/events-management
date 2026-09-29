@@ -82,8 +82,9 @@ void main() {
 
       await tester.tap(find.text('Add Task'));
       await tester.pumpAndSettle();
-      await tester.enterText(
-          find.descendant(of: find.byType(ShadDialog), matching: find.byType(EditableText)).first, 'Chuẩn bị slide');
+      final fields = find.descendant(of: find.byType(ShadDialog), matching: find.byType(EditableText));
+      await tester.enterText(fields.first, 'Chuẩn bị slide');
+      await tester.enterText(fields.last, '25');
       await tester.tap(find.descendant(of: find.byType(ShadDialog), matching: find.text('Save')));
       await tester.pumpAndSettle();
       expect(find.text('Chuẩn bị slide'), findsOneWidget);
@@ -95,7 +96,7 @@ void main() {
 
       final sent = mockApiService.lastSyncedEvent!;
       expect(sent.habitId, isEmpty);
-      expect(sent.tasks!.map((t) => t.title), ['Chuẩn bị slide']);
+      expect(sent.tasks!.map((t) => (t.title, t.estimatedMinutes)), [('Chuẩn bị slide', 25)]);
     });
   });
 

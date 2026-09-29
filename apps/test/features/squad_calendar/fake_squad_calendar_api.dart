@@ -74,6 +74,12 @@ class FakeSquadCalendarApi implements ApiService {
   }
 
   @override
+  Future<void> setSquadTaskDone(String eventId, String taskId, String occurrenceDate, {required bool done}) async {
+    _maybeFail();
+    calls.add('task:$eventId:$taskId:$occurrenceDate:$done');
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError('${invocation.memberName}');
 
   /// A daily 06:00–06:45 run of "Chạy sáng" on [day], local.
@@ -87,6 +93,7 @@ class FakeSquadCalendarApi implements ApiService {
     String? recurrenceRule = 'RRULE:FREQ=DAILY',
     List<SquadSessionMember> doneBy = const [],
     int memberCount = 3,
+    List<SquadSessionTask> tasks = const [],
   }) {
     final d = day ?? DateTime(2026, 9, 28);
     return SquadSession(
@@ -104,6 +111,7 @@ class FakeSquadCalendarApi implements ApiService {
       checkedIn: checkedIn,
       doneBy: doneBy,
       memberCount: memberCount,
+      tasks: tasks,
     );
   }
 }

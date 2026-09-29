@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
@@ -34,6 +35,8 @@ namespace HabitTracker.Application.Tests.Infrastructure
             _repository = new SquadEventRepository(_context);
         }
 
+        private static SquadEventTaskFields Fields(Guid? id, string title) => new(id, title, null, Priority.Medium, null);
+
         private async Task<SquadEvent> Add(Guid squadId, DateTime start, string? rule = null, string title = "x")
         {
             var e = new SquadEvent { SquadId = squadId, CreatedByUserId = "u", Title = title, StartTime = start, EndTime = start.AddHours(1), RecurrenceRule = rule };
@@ -68,6 +71,33 @@ namespace HabitTracker.Application.Tests.Infrastructure
             var found = await _repository.GetCheckInsAsync(new[] { a.Id }, new DateOnly(2026, 9, 28), new DateOnly(2026, 9, 30));
 
             found.Select(c => c.OccurrenceDate.Day).Should().BeEquivalentTo(new[] { 28, 30 });
+        }
+
+        [Fact]
+        public async Task ReplaceTasks_ShouldKeepTheTasksItNames_AddNewOnes_AndRemoveTheRest()
+        {
+            var e = await Add(_squad, From);
+            var other = await Add(_squad, From);
+            await _repository.ReplaceTasksAsync(e.Id, new List<SquadEventTaskFields> { Fields(null, "a"), Fields(null, "b") });
+            await _repository.ReplaceTasksAsync(other.Id, new List<SquadEventTaskFields> { Fields(null, "other") });
+            var before = await _repository.GetTasksAsync(new[] { e.Id });
+            var othersTask = (await _repository.GetTasksAsync(new[] { other.Id })).Single();
+
+            await _repository.ReplaceTasksAsync(e.Id, new List<SquadEventTaskFields>
+            {
+                Fields(null, "c"),
+                new(before[1].Id, "b renamed", "kỹ", Priority.High, 15),
+                Fields(othersTask.Id, "not adopted"),
+            });
+
+            var after = await _repository.GetTasksAsync(new[] { e.Id });
+            after.Select(t => t.Title).Should().Equal("c", "b renamed", "not adopted");
+            after[1].Id.Should().Be(before[1].Id);
+            (after[1].Description, after[1].Priority, after[1].EstimatedMinutes).Should().Be(("kỹ", Priority.High, 15),
+                "a kept task takes every field it is given, not only the title");
+            after.Should().NotContain(t => t.Id == before[0].Id);
+            after[2].Id.Should().NotBe(othersTask.Id, "another event's task is never taken over");
+            (await _repository.GetTasksAsync(new[] { other.Id })).Single().Title.Should().Be("other");
         }
 
         [Fact]

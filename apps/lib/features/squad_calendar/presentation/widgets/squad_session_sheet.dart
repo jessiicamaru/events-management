@@ -6,6 +6,7 @@ import 'package:habit_tracker/core/localization/locale_provider.dart';
 import 'package:habit_tracker/core/utils/time_range_format.dart';
 import 'package:habit_tracker/core/widgets/details_sheet.dart';
 import 'package:habit_tracker/features/calendar/presentation/providers/event_category_provider.dart';
+import 'package:habit_tracker/features/calendar/presentation/widgets/task_checklist.dart';
 import 'package:habit_tracker/features/squad_calendar/domain/squad_session.dart';
 import 'package:habit_tracker/features/squad_calendar/presentation/squad_calendar_style.dart';
 import 'package:habit_tracker/features/squad_calendar/presentation/squad_sessions_provider.dart';
@@ -30,7 +31,37 @@ class SquadSessionSheet extends ConsumerStatefulWidget {
 class _SquadSessionSheetState extends ConsumerState<SquadSessionSheet> {
   bool _busy = false;
 
+  /// The tasks as this panel shows them: ticking one updates it here at once, since the
+  /// session it was opened with does not change under it.
+  late List<SquadSessionTask> _tasks = widget.session.tasks;
+
   SquadSession get _s => widget.session;
+
+  /// A stand-in for the caller in a task's "done by" count, until the calendar reloads.
+  static const SquadSessionMember _me = SquadSessionMember(userId: '', name: '');
+
+  /// A tick on its way to the server; the checkboxes wait for it, so two cannot cross.
+  bool _ticking = false;
+
+  Future<void> _setTaskDone(SquadSessionTask task, bool done) async {
+    final translations = ref.read(translationsProvider);
+    final toaster = ShadToaster.maybeOf(context);
+    setState(() => _ticking = true);
+    try {
+      await ref.read(squadCalendarActionsProvider).setTaskDone(_s, task, done: done);
+      if (!mounted) return;
+      setState(() {
+        _tasks = [
+          for (final t in _tasks)
+            t.id != task.id ? t : t.withDone(done, done ? [...t.doneBy, _me] : (t.doneBy.toList()..removeLast())),
+        ];
+      });
+    } catch (_) {
+      toaster?.show(ShadToast.destructive(description: Text(translations.translate('squad_action_failed'))));
+    } finally {
+      if (mounted) setState(() => _ticking = false);
+    }
+  }
 
   /// Runs [action], then closes the panel with [message]; a failure keeps it open and says so.
   Future<void> _run(Future<String?> Function() action) async {
@@ -157,6 +188,29 @@ class _SquadSessionSheetState extends ConsumerState<SquadSessionSheet> {
                     ),
                 ],
               ),
+        if (_tasks.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          // The personal panel's checklist; the box counts the caller's own ticks, and each
+          // row how many of the squad have done that task.
+          TaskChecklist(
+            body: TaskChecklistBody(
+              items: [
+                for (final task in _tasks)
+                  TaskChecklistItem(
+                    id: task.id,
+                    title: task.title,
+                    done: task.done,
+                    description: task.description,
+                    estimatedMinutes: task.estimatedMinutes,
+                    trailing: _SquadTaskCount(done: task.doneBy.length, of: _s.memberCount),
+                  ),
+              ],
+              // Any session, the coming ones too, as a personal event's tasks: a tick grants
+              // nothing, so there is nothing to wait for — unlike marking the session done.
+              onChanged: _ticking ? null : (item, done) => _setTaskDone(_tasks.firstWhere((t) => t.id == item.id), done),
+            ),
+          ),
+        ],
         const SizedBox(height: 24),
         SizedBox(
           width: double.infinity,
@@ -217,4 +271,24 @@ class _SquadSessionSheetState extends ConsumerState<SquadSessionSheet> {
       ],
     );
   }
+}
+
+/// How many of the squad have done a task at this session, as "1/3".
+class _SquadTaskCount extends StatelessWidget {
+  const _SquadTaskCount({required this.done, required this.of});
+
+  final int done;
+  final int of;
+
+  @override
+  Widget build(BuildContext context) => ShadBadge.outline(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(LucideIcons.users, size: 10),
+            const SizedBox(width: 4),
+            Text('$done/$of'),
+          ],
+        ),
+      );
 }

@@ -9,6 +9,8 @@ import 'package:habit_tracker/core/network/api_service.dart';
 import 'package:habit_tracker/core/network/signalr_provider.dart';
 import 'package:habit_tracker/core/widgets/details_sheet.dart';
 import 'package:habit_tracker/features/calendar/models/event_category.dart';
+import 'package:habit_tracker/features/calendar/presentation/widgets/task_checklist.dart';
+import 'package:habit_tracker/features/habits/domain/models/habit_task_model.dart';
 import 'package:habit_tracker/features/squad_calendar/domain/squad_session.dart';
 import 'package:habit_tracker/features/squad_calendar/presentation/widgets/squad_event_sheet.dart';
 import 'package:habit_tracker/features/squad_calendar/presentation/widgets/squad_session_card.dart';
@@ -116,6 +118,63 @@ void main() {
         }
         expect(find.text('Monday, Sep 28, 2026'), findsOneWidget);
         expect(find.text('0/3 done'), findsOneWidget);
+      });
+    });
+
+    testWidgets('lists its tasks in the personal panel\'s checklist, each ticked by the member for themselves',
+        (tester) async {
+      await withClock(Clock.fixed(_now), () async {
+        await openSession(
+          tester,
+          FakeSquadCalendarApi.session(tasks: const [
+            SquadSessionTask(id: 't1', title: 'Khởi động', done: false, description: 'Xoay khớp', estimatedMinutes: 10),
+            SquadSessionTask(
+              id: 't2',
+              title: 'Giãn cơ',
+              done: true,
+              doneBy: [SquadSessionMember(userId: 'u', name: 'Minh')],
+            ),
+          ]),
+        );
+
+        expect(find.byType(TaskChecklist), findsOneWidget, reason: 'the same box a personal event\'s tasks are in');
+        expect(find.text('Xoay khớp'), findsOneWidget);
+        expect(find.text('10m'), findsOneWidget);
+        expect(find.text('1/2'), findsOneWidget, reason: 'the caller has done one of the two');
+        expect(find.text('0/3'), findsOneWidget, reason: 'nobody in the squad has warmed up');
+        expect(find.text('1/3'), findsOneWidget);
+
+        await tester.ensureVisible(find.byType(ShadCheckbox).first);
+        await tester.tap(find.byType(ShadCheckbox).first);
+        await tester.pumpAndSettle();
+
+        expect(api.calls, ['task:run:t1:2026-09-28:true']);
+        expect(find.text('2/2'), findsOneWidget, reason: 'the panel counts the tick at once');
+        expect(find.text('0/3'), findsNothing);
+        expect(find.text('1/3'), findsNWidgets(2));
+        expect(api.calls.where((c) => c.startsWith('checkIn')), isEmpty, reason: 'a task does not mark the session done');
+      });
+    });
+
+    testWidgets('a session still to come has its tasks ticked all the same, but cannot be marked done',
+        (tester) async {
+      await withClock(Clock.fixed(_now), () async {
+        await openSession(
+          tester,
+          FakeSquadCalendarApi.session(
+            day: DateTime(2026, 9, 29),
+            tasks: const [SquadSessionTask(id: 't1', title: 'Chuẩn bị giày', done: false)],
+          ),
+        );
+
+        await tester.ensureVisible(find.byType(ShadCheckbox));
+        await tester.tap(find.byType(ShadCheckbox));
+        await tester.pumpAndSettle();
+
+        expect(api.calls, ['task:run:t1:2026-09-29:true'], reason: 'ticking tasks was locked until the day came');
+        await tester.tap(find.text('This session is still to come'));
+        await tester.pumpAndSettle();
+        expect(api.calls.where((c) => c.startsWith('checkIn')), isEmpty);
       });
     });
 
@@ -373,6 +432,66 @@ void main() {
         await press(tester, 'Update');
 
         expect(api.drafts.single.categoryId, 'cat-1');
+      });
+    });
+
+    testWidgets('adds tasks with every field the personal form asks for', (tester) async {
+      await withClock(Clock.fixed(_now), () async {
+        await openNew(tester);
+
+        await tester.tap(find.text('Add Task'));
+        await tester.pumpAndSettle();
+        final fields = find.descendant(of: find.byType(ShadDialog), matching: find.byType(EditableText));
+        expect(fields, findsNWidgets(3), reason: 'title, description and estimate, as the personal dialog has');
+        await tester.enterText(fields.at(0), 'Khởi động');
+        await tester.enterText(fields.at(1), 'Xoay khớp');
+        await tester.enterText(fields.at(2), '10');
+        await tester.tap(find.text('MEDIUM'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('High').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.descendant(of: find.byType(ShadDialog), matching: find.text('Save')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Khởi động'), findsOneWidget);
+        expect(find.text('10 min'), findsOneWidget);
+        expect(find.text('High'), findsOneWidget, reason: 'its difficulty badge');
+
+        await tester.enterText(find.byType(EditableText).first, 'Chạy bộ nhóm');
+        await press(tester, 'Create Event');
+
+        final task = api.drafts.single.tasks.single;
+        expect((task.id, task.title, task.description, task.priority, task.estimatedMinutes),
+            (null, 'Khởi động', 'Xoay khớp', TaskPriority.high, 10));
+      });
+    });
+
+    testWidgets('editing keeps the tasks it has, by id, and drops one removed', (tester) async {
+      await withClock(Clock.fixed(_now), () async {
+        await openEditing(
+          tester,
+          FakeSquadCalendarApi.session(canManage: true, tasks: const [
+            SquadSessionTask(
+              id: 't1',
+              title: 'Khởi động',
+              done: false,
+              description: 'Xoay khớp',
+              priority: TaskPriority.low,
+              estimatedMinutes: 10,
+            ),
+            SquadSessionTask(id: 't2', title: 'Giãn cơ', done: false),
+          ]),
+        );
+
+        await tester.ensureVisible(find.byIcon(LucideIcons.trash).last);
+        await tester.tap(find.byIcon(LucideIcons.trash).last);
+        await tester.pumpAndSettle();
+        await press(tester, 'Update');
+
+        final kept = api.drafts.single.tasks.single;
+        expect((kept.id, kept.title), ('t1', 'Khởi động'), reason: 'the id is what keeps who ticked it');
+        expect((kept.description, kept.priority, kept.estimatedMinutes), ('Xoay khớp', TaskPriority.low, 10),
+            reason: 'a task the form did not touch goes back as it came');
       });
     });
 

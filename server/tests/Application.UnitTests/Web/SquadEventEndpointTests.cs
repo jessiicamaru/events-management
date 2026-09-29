@@ -78,6 +78,24 @@ namespace HabitTracker.Application.Tests.Web
             sent.Should().Be(new CheckInSquadEventCommand("user-1", id, new DateOnly(2026, 9, 28)));
         }
 
+        [Fact]
+        public async Task CheckTask_And_UncheckTask_ShouldActForTheUserInTheToken()
+        {
+            var sender = new Mock<ISender>();
+            var sent = new List<SetSquadEventTaskCheckCommand>();
+            sender.Setup(s => s.Send(It.IsAny<SetSquadEventTaskCheckCommand>(), It.IsAny<CancellationToken>()))
+                .Callback<IRequest<SquadEventResult>, CancellationToken>((c, _) => sent.Add((SetSquadEventTaskCheckCommand)c))
+                .ReturnsAsync(new SquadEventResult(SquadEventOutcome.Done, Guid.NewGuid()));
+            var (id, taskId, day) = (Guid.NewGuid(), Guid.NewGuid(), new DateOnly(2026, 9, 28));
+
+            await new SquadEvents().CheckTask(id, taskId, day, sender.Object, SignedIn("user-1"));
+            await new SquadEvents().UncheckTask(id, taskId, day, sender.Object, SignedIn("user-1"));
+
+            sent.Should().Equal(
+                new SetSquadEventTaskCheckCommand("user-1", id, taskId, day, true),
+                new SetSquadEventTaskCheckCommand("user-1", id, taskId, day, false));
+        }
+
         [Theory]
         [InlineData(0)]
         [InlineData(63)]

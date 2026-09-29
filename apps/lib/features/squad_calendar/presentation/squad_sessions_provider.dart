@@ -114,6 +114,13 @@ class SquadCalendarActions {
     _changed(xpMoved: true);
   }
 
+  /// Ticks [task] for the caller at [session], or takes it back. No XP moves: a task is not
+  /// the session.
+  Future<void> setTaskDone(SquadSession session, SquadSessionTask task, {required bool done}) async {
+    await _api.setSquadTaskDone(session.eventId, task.id, session.occurrenceDateText(), done: done);
+    _changed();
+  }
+
   void _changed({bool xpMoved = false}) {
     _ref.read(squadCalendarVersionProvider.notifier).changed();
     if (!xpMoved) return;

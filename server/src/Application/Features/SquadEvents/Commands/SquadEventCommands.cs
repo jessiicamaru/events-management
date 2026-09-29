@@ -27,6 +27,17 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
         public static SquadEventResult Invalid(string error) => new(SquadEventOutcome.Invalid, Error: error);
     }
 
+    /// <summary>
+    /// A task as the leader lists it: an existing one by its id (keeping who ticked it), or a new
+    /// one. The same fields a personal event's task has.
+    /// </summary>
+    public sealed record SquadEventTaskInput(
+        Guid? Id,
+        string Title,
+        string? Description = null,
+        Priority Priority = Priority.Medium,
+        int? EstimatedMinutes = null);
+
     /// <summary>The fields a squad event is created or replaced with.</summary>
     public abstract class SquadEventFields
     {
@@ -39,6 +50,9 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
         public string? RecurrenceRule { get; set; }
         public Guid? CategoryId { get; set; }
         public List<int>? ReminderMinutesBefore { get; set; }
+
+        /// <summary>The event's tasks, in order. Null on an update keeps them as they are.</summary>
+        public List<SquadEventTaskInput>? Tasks { get; set; }
 
         internal DateTime StartUtc => RecurrenceExceptions.ToUtc(StartTime);
         internal DateTime EndUtc => RecurrenceExceptions.ToUtc(EndTime);
@@ -79,13 +93,31 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
     public record UndoSquadEventCheckInCommand(string CallerUserId, Guid EventId, DateOnly OccurrenceDate)
         : IRequest<SquadEventResult>;
 
+    /// <summary>
+    /// The caller ticks one of the event's tasks for one session, or takes the tick back. Any
+    /// approved member may, for themselves; it grants no XP and does not mark the session done.
+    /// </summary>
+    public record SetSquadEventTaskCheckCommand(string CallerUserId, Guid EventId, Guid TaskId, DateOnly OccurrenceDate, bool Done)
+        : IRequest<SquadEventResult>;
+
     public class SquadEventCommandHandlers :
         IRequestHandler<CreateSquadEventCommand, SquadEventResult>,
         IRequestHandler<UpdateSquadEventCommand, SquadEventResult>,
         IRequestHandler<DeleteSquadEventCommand, SquadEventResult>,
         IRequestHandler<CheckInSquadEventCommand, SquadEventResult>,
-        IRequestHandler<UndoSquadEventCheckInCommand, SquadEventResult>
+        IRequestHandler<UndoSquadEventCheckInCommand, SquadEventResult>,
+        IRequestHandler<SetSquadEventTaskCheckCommand, SquadEventResult>
     {
+        /// <summary>Tasks an event may list.</summary>
+        public const int MaxTasks = 20;
+
+        public const int MaxTaskTitleLength = 200;
+
+        public const int MaxTaskDescriptionLength = 1000;
+
+        /// <summary>The longest a task may be estimated to take: a day.</summary>
+        public const int MaxTaskMinutes = 24 * 60;
+
         private readonly ISquadEventRepository _events;
         private readonly ISquadRepository _squads;
         private readonly IEventCategoryRepository _categories;
@@ -130,7 +162,12 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
                 UpdatedAt = now,
             };
             Apply(squadEvent, request);
-            await _events.AddAsync(squadEvent);
+            await _unitOfWork.ExecuteInTransactionAsync(async () =>
+            {
+                await _events.AddAsync(squadEvent);
+                if (request.Tasks is { Count: > 0 } tasks) await _events.ReplaceTasksAsync(squadEvent.Id, TasksOf(tasks));
+                return true;
+            }, cancellationToken);
 
             await _publisher.Publish(new SquadCalendarUpdatedEvent(request.SquadId), cancellationToken);
             return new(SquadEventOutcome.Done, squadEvent.Id);
@@ -153,9 +190,15 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
                 squadEvent.UpdatedAt = _clock.GetUtcNow().UtcDateTime;
                 await _events.UpdateAsync(squadEvent);
 
+                if (request.Tasks != null) await _events.ReplaceTasksAsync(squadEvent.Id, TasksOf(request.Tasks));
+
                 // A single session moved to another day is still that session: who did it goes along.
                 var newDay = SquadEventRules.LocalDate(squadEvent.StartTime);
-                if (staysSingle && newDay != oldDay) await _events.MoveCheckInsAsync(squadEvent.Id, oldDay, newDay);
+                if (staysSingle && newDay != oldDay)
+                {
+                    await _events.MoveCheckInsAsync(squadEvent.Id, oldDay, newDay);
+                    await _events.MoveTaskChecksAsync(squadEvent.Id, oldDay, newDay);
+                }
                 return true;
             }, cancellationToken);
 
@@ -242,6 +285,53 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
             return new(SquadEventOutcome.Done, squadEvent.Id, AwardedXp: checkIn.AwardedXp);
         }
 
+        public async Task<SquadEventResult> Handle(SetSquadEventTaskCheckCommand request, CancellationToken cancellationToken)
+        {
+            var (squadEvent, refusal) = await ForMemberAsync(request.EventId, request.CallerUserId);
+            if (refusal != null) return refusal;
+
+            // The task must be this event's: a tick filed under another event's task would show there.
+            var tasks = await _events.GetTasksAsync(new[] { squadEvent!.Id });
+            if (tasks.All(t => t.Id != request.TaskId)) return new(SquadEventOutcome.NotFound);
+
+            // Any session, the coming ones included, as a personal event's tasks are: a tick
+            // grants nothing, so there is nothing to claim early — unlike a check-in.
+            if (SquadEventRules.SessionOn(squadEvent, request.OccurrenceDate) == null)
+            {
+                return SquadEventResult.Invalid("The event has no session that day.");
+            }
+
+            var existing = await _events.GetTaskCheckAsync(request.TaskId, request.CallerUserId, request.OccurrenceDate);
+            var changed = false;
+            if (request.Done && existing == null)
+            {
+                // False when a second tap or another device got there first: already ticked.
+                changed = await _events.TryAddTaskCheckAsync(new SquadEventTaskCheck
+                {
+                    SquadEventTaskId = request.TaskId,
+                    UserId = request.CallerUserId,
+                    OccurrenceDate = request.OccurrenceDate,
+                    CheckedAt = _clock.GetUtcNow().UtcDateTime,
+                });
+            }
+            else if (!request.Done && existing != null)
+            {
+                await _events.DeleteTaskCheckAsync(existing);
+                changed = true;
+            }
+
+            if (changed) await _publisher.Publish(new SquadCalendarUpdatedEvent(squadEvent.SquadId), cancellationToken);
+            return new(SquadEventOutcome.Done, squadEvent.Id);
+        }
+
+        private static IReadOnlyList<SquadEventTaskFields> TasksOf(IEnumerable<SquadEventTaskInput> tasks) =>
+            tasks.Select(t => new SquadEventTaskFields(
+                t.Id,
+                t.Title.Trim(),
+                string.IsNullOrWhiteSpace(t.Description) ? null : t.Description.Trim(),
+                t.Priority,
+                t.EstimatedMinutes)).ToList();
+
         /// <summary>The event, when the caller is an approved member of its squad.</summary>
         private async Task<(SquadEvent? Event, SquadEventResult? Refusal)> ForMemberAsync(Guid eventId, string callerUserId)
         {
@@ -273,6 +363,27 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
         {
             var problem = SquadEventRules.Problem(fields.Title, fields.StartUtc, fields.EndUtc, fields.Rule);
             if (problem != null) return problem;
+
+            if (fields.Tasks is { } tasks)
+            {
+                if (tasks.Count > MaxTasks) return $"An event can have at most {MaxTasks} tasks.";
+                if (tasks.Any(t => string.IsNullOrWhiteSpace(t.Title) || t.Title.Trim().Length > MaxTaskTitleLength))
+                {
+                    return $"Every task needs a title of at most {MaxTaskTitleLength} characters.";
+                }
+                if (tasks.Any(t => t.Description?.Trim().Length > MaxTaskDescriptionLength))
+                {
+                    return $"A task's description can be at most {MaxTaskDescriptionLength} characters.";
+                }
+                if (tasks.Any(t => !Enum.IsDefined(t.Priority)))
+                {
+                    return "A task's difficulty must be low, medium or high.";
+                }
+                if (tasks.Any(t => t.EstimatedMinutes is < 1 or > MaxTaskMinutes))
+                {
+                    return $"A task's estimate must be between 1 and {MaxTaskMinutes} minutes.";
+                }
+            }
 
             if (fields.CategoryId is { } categoryId)
             {

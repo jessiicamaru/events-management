@@ -44,6 +44,56 @@ namespace HabitTracker.Domain.Entities
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     }
 
+    /// <summary>
+    /// One thing to do at every session of a squad event, set by the squad's leader. Each member
+    /// ticks it for themselves, per session (<see cref="SquadEventTaskCheck"/>); ticking every
+    /// task does not mark the session done — that is still the member's own check-in.
+    /// </summary>
+    public class SquadEventTask
+    {
+        public Guid Id { get; set; } = Guid.NewGuid();
+        public Guid SquadEventId { get; set; }
+        public SquadEvent? SquadEvent { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public Priority Priority { get; set; } = Priority.Medium;
+        public int? EstimatedMinutes { get; set; }
+
+        /// <summary>Position in the event's list, from 0.</summary>
+        public int Order { get; set; }
+
+        /// <summary>Takes what the leader wrote for this task, keeping its id and so who ticked it.</summary>
+        public void Apply(SquadEventTaskFields fields, int order)
+        {
+            Title = fields.Title;
+            Description = fields.Description;
+            Priority = fields.Priority;
+            EstimatedMinutes = fields.EstimatedMinutes;
+            Order = order;
+        }
+    }
+
+    /// <summary>
+    /// A task as the leader lists it — the fields a personal event's task has, less the tick,
+    /// which each member keeps for themselves. <see cref="Id"/> names an existing task of the
+    /// event to keep, or is null for a new one.
+    /// </summary>
+    public sealed record SquadEventTaskFields(Guid? Id, string Title, string? Description, Priority Priority, int? EstimatedMinutes);
+
+    /// <summary>
+    /// One member having done one task at one session, filed by the session's local day like a
+    /// check-in, so moving the series to another hour keeps it.
+    /// </summary>
+    public class SquadEventTaskCheck
+    {
+        public Guid Id { get; set; } = Guid.NewGuid();
+        public Guid SquadEventTaskId { get; set; }
+        public SquadEventTask? Task { get; set; }
+        public string UserId { get; set; } = string.Empty;
+        public DateOnly OccurrenceDate { get; set; }
+        public DateTime CheckedAt { get; set; } = DateTime.UtcNow;
+    }
+
     /// <summary>One member marking one session of a squad event as done.</summary>
     /// <remarks>
     /// Filed by the session's <b>local date</b>, not its start time, so moving the whole series

@@ -19,7 +19,8 @@ public sealed record SquadEventRequest(
     string? RecurrenceRule,
     Guid? CategoryId,
     List<int>? ReminderMinutesBefore,
-    Guid? SquadId = null);
+    Guid? SquadId = null,
+    List<SquadEventTaskInput>? Tasks = null);
 
 /// <summary>What changed, and the XP a check-in granted or an undo refunded.</summary>
 public sealed record SquadEventActionDto(Guid Id, int AwardedXp);
@@ -41,6 +42,8 @@ public class SquadEvents : EndpointGroupBase
         groupBuilder.MapDelete("{id:guid}", Delete);
         groupBuilder.MapPost("{id:guid}/check-ins/{date}", CheckIn);
         groupBuilder.MapDelete("{id:guid}/check-ins/{date}", UndoCheckIn);
+        groupBuilder.MapPost("{id:guid}/tasks/{taskId:guid}/checks/{date}", CheckTask);
+        groupBuilder.MapDelete("{id:guid}/tasks/{taskId:guid}/checks/{date}", UncheckTask);
     }
 
     /// <summary>Every session in [from, to) on the caller's squads' calendars, or one squad's.</summary>
@@ -82,6 +85,15 @@ public class SquadEvents : EndpointGroupBase
         Guid id, DateOnly date, ISender sender, ClaimsPrincipal user) =>
         Run(user, userId => sender.Send(new UndoSquadEventCheckInCommand(userId, id, date)));
 
+    /// <summary>The caller has done task <paramref name="taskId"/> at the session on <paramref name="date"/>.</summary>
+    public Task<Results<Ok<SquadEventActionDto>, NotFound, ForbidHttpResult, ProblemHttpResult, UnauthorizedHttpResult>> CheckTask(
+        Guid id, Guid taskId, DateOnly date, ISender sender, ClaimsPrincipal user) =>
+        Run(user, userId => sender.Send(new SetSquadEventTaskCheckCommand(userId, id, taskId, date, Done: true)));
+
+    public Task<Results<Ok<SquadEventActionDto>, NotFound, ForbidHttpResult, ProblemHttpResult, UnauthorizedHttpResult>> UncheckTask(
+        Guid id, Guid taskId, DateOnly date, ISender sender, ClaimsPrincipal user) =>
+        Run(user, userId => sender.Send(new SetSquadEventTaskCheckCommand(userId, id, taskId, date, Done: false)));
+
     /// <summary>The caller comes from the token, never from the body.</summary>
     private static T Fill<T>(T command, SquadEventRequest request, string userId) where T : SquadEventFields
     {
@@ -92,6 +104,7 @@ public class SquadEvents : EndpointGroupBase
         command.RecurrenceRule = request.RecurrenceRule;
         command.CategoryId = request.CategoryId;
         command.ReminderMinutesBefore = request.ReminderMinutesBefore;
+        command.Tasks = request.Tasks;
         return command;
     }
 

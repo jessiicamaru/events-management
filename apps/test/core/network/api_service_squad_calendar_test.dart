@@ -66,6 +66,18 @@ void main() {
     expect(xp, 10);
   });
 
+  test('ticks a task by posting, and takes the tick back by deleting', () async {
+    final service = api({'id': 'e1', 'awardedXp': 0});
+
+    await service.setSquadTaskDone('e1', 't1', '2026-09-28', done: true);
+    await service.setSquadTaskDone('e1', 't1', '2026-09-28', done: false);
+
+    expect(adapter.requests.map((r) => '${r.method} ${r.path}'), [
+      'POST /squad-events/e1/tasks/t1/checks/2026-09-28',
+      'DELETE /squad-events/e1/tasks/t1/checks/2026-09-28',
+    ]);
+  });
+
   test('deletes one day of a series only when the day is given', () async {
     final service = api({'id': 'e1', 'awardedXp': 0});
 
