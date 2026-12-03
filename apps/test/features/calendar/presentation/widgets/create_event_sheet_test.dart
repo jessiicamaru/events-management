@@ -22,6 +22,14 @@ class MockApiService implements ApiService {
     lastSyncedEvent = event;
   }
 
+  /// What the last edit sent.
+  Map<String, dynamic>? lastUpdate;
+
+  @override
+  Future<void> updateEvent(String id, Map<String, dynamic> data) async {
+    lastUpdate = data;
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -63,6 +71,69 @@ void main() {
     mockApiService = MockApiService();
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();
+  });
+
+  group('tasks', () {
+    testWidgets('an event not made from a habit can have its own tasks', (tester) async {
+      await tester.pumpWidget(buildTestableWidget(const CreateEventSheet()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tasks'), findsOneWidget, reason: 'the task list used to appear only once a habit was picked');
+
+      await tester.tap(find.text('Add Task'));
+      await tester.pumpAndSettle();
+      final fields = find.descendant(of: find.byType(ShadDialog), matching: find.byType(EditableText));
+      await tester.enterText(fields.first, 'Chuẩn bị slide');
+      await tester.enterText(fields.last, '25');
+      await tester.tap(find.descendant(of: find.byType(ShadDialog), matching: find.text('Save')));
+      await tester.pumpAndSettle();
+      expect(find.text('Chuẩn bị slide'), findsOneWidget);
+
+      await tester.enterText(find.byType(EditableText).first, 'Họp nhóm');
+      await tester.ensureVisible(find.widgetWithText(ShadButton, 'Create Event'));
+      await tester.tap(find.widgetWithText(ShadButton, 'Create Event'));
+      await tester.pumpAndSettle();
+
+      final sent = mockApiService.lastSyncedEvent!;
+      expect(sent.habitId, isEmpty);
+      expect(sent.tasks!.map((t) => (t.title, t.estimatedMinutes)), [('Chuẩn bị slide', 25)]);
+    });
+  });
+
+  group('a session past midnight', () {
+    EventModel evening({required DateTime end}) => EventModel(
+          id: 'e1',
+          title: 'Trực đêm',
+          habitId: '',
+          startTime: DateTime(2026, 9, 29, 19).toUtc(),
+          endTime: end.toUtc(),
+        );
+
+    testWidgets('keeps its end on the next day, and says so', (tester) async {
+      await tester.pumpWidget(buildTestableWidget(CreateEventSheet(eventToEdit: evening(end: DateTime(2026, 9, 30, 1)))));
+      await tester.pumpAndSettle();
+
+      expect(find.text('+1 day'), findsOneWidget);
+      await tester.ensureVisible(find.widgetWithText(ShadButton, 'Update'));
+      await tester.tap(find.widgetWithText(ShadButton, 'Update'));
+      await tester.pumpAndSettle();
+
+      expect(mockApiService.lastUpdate, isNotNull);
+      expect(DateTime.parse(mockApiService.lastUpdate!['endTime'] as String), DateTime(2026, 9, 30, 1).toUtc(),
+          reason: 'it used to be saved as 20:00, start + 1 hour, without a word');
+    });
+
+    testWidgets('refuses the same time twice instead of guessing a length', (tester) async {
+      await tester.pumpWidget(buildTestableWidget(CreateEventSheet(eventToEdit: evening(end: DateTime(2026, 9, 29, 19)))));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.widgetWithText(ShadButton, 'Update'));
+      await tester.tap(find.widgetWithText(ShadButton, 'Update'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('The start and end cannot be the same time'), findsOneWidget);
+      expect(mockApiService.lastUpdate, isNull);
+    });
   });
 
   group('CreateEventSheet', () {

@@ -10,6 +10,7 @@ import 'package:habit_tracker/features/calendar/presentation/events_provider.dar
 import 'package:habit_tracker/features/calendar/presentation/widgets/calendar_event_data_source.dart';
 import 'package:habit_tracker/features/calendar/presentation/widgets/calendar_source_filters.dart';
 import 'package:habit_tracker/features/calendar/presentation/widgets/calendar_workspace.dart';
+import 'package:habit_tracker/features/habits/domain/models/habit_task_model.dart';
 import 'package:habit_tracker/features/squad_calendar/domain/squad_session.dart';
 import 'package:habit_tracker/features/squad_calendar/presentation/squad_calendar_style.dart';
 import 'package:habit_tracker/features/squad_calendar/presentation/squad_sessions_provider.dart';
@@ -47,6 +48,41 @@ void main() {
       expect(s.repeats, isTrue);
     });
 
+    test('carries its tasks, with who ticked each', () {
+      final s = SquadSession.fromJson({
+        'eventId': 'e1',
+        'squadId': 's1',
+        'squadName': 'Chạy sáng',
+        'title': 'Chạy',
+        'start': '2026-09-27T23:00:00Z',
+        'end': '2026-09-27T23:45:00Z',
+        'occurrenceDate': '2026-09-28',
+        'createdByUserId': 'u1',
+        'memberCount': 3,
+        'tasks': [
+          {
+            'id': 't1',
+            'title': 'Khởi động',
+            'description': 'Xoay khớp',
+            'priority': 2,
+            'estimatedMinutes': 10,
+            'done': true,
+            'doneBy': [
+              {'userId': 'u1', 'name': 'Minh'},
+            ],
+          },
+          {'id': 't2', 'title': 'Giãn cơ', 'done': false, 'doneBy': <Object>[]},
+        ],
+      });
+
+      expect(s.tasks.map((t) => t.title), ['Khởi động', 'Giãn cơ']);
+      expect(s.tasks.first.done, isTrue);
+      expect(s.tasks.first.doneBy.single.name, 'Minh');
+      expect((s.tasks.first.description, s.tasks.first.priority, s.tasks.first.estimatedMinutes),
+          ('Xoay khớp', TaskPriority.high, 10));
+      expect(s.tasks.last.priority, TaskPriority.medium, reason: 'none sent reads as a personal task\'s default');
+    });
+
     test('a session can be checked in from its own day on', () {
       final s = FakeSquadCalendarApi.session(day: DateTime(2026, 9, 28));
 
@@ -82,6 +118,28 @@ void main() {
     test('reads the weekdays back from a stored rule', () {
       expect(SquadEventDraft.weekdaysOf('RRULE:FREQ=WEEKLY;BYDAY=MO,TH'), {1, 4});
       expect(SquadEventDraft.weekdaysOf('RRULE:FREQ=DAILY'), isEmpty);
+    });
+
+    test('sends its whole task list, keeping the ids of tasks it already had', () {
+      final draft = SquadEventDraft(
+        title: 'x',
+        startTime: start,
+        endTime: start,
+        tasks: const [
+          SquadTaskDraft(id: 't1', title: ' Khởi động ', description: 'Xoay khớp', priority: TaskPriority.low, estimatedMinutes: 10),
+          SquadTaskDraft(title: 'Giãn cơ', priority: TaskPriority.high),
+        ],
+      );
+
+      expect(draft.toJson()['tasks'], [
+        {'id': 't1', 'title': 'Khởi động', 'description': 'Xoay khớp', 'priority': 0, 'estimatedMinutes': 10},
+        {'id': null, 'title': 'Giãn cơ', 'description': null, 'priority': 2, 'estimatedMinutes': null},
+      ], reason: 'difficulty goes as the number the server stores, as a personal task\'s does');
+    });
+
+    test('sends its category, or none', () {
+      expect(SquadEventDraft(title: 'x', startTime: start, endTime: start, categoryId: 'c1').toJson()['categoryId'], 'c1');
+      expect(SquadEventDraft(title: 'x', startTime: start, endTime: start).toJson()['categoryId'], isNull);
     });
 
     test('sends UTC times, a trimmed title, and the squad only when creating', () {

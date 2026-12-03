@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -23,12 +24,30 @@ class CalendarScreen extends ConsumerStatefulWidget {
   ConsumerState<CalendarScreen> createState() => _CalendarScreenState();
 }
 
+/// When a new event starts if the user just taps "create": the next full hour today when
+/// today is on screen, otherwise that hour on the middle day shown.
+///
+/// It used to be the middle day shown, at midnight — in the week view always a Thursday, so
+/// an event made on a Tuesday for "tonight" landed two days later, at 00:00 unless the user
+/// noticed and changed both.
+DateTime defaultNewEventStart(List<DateTime> visibleDates, DateTime now) {
+  final nextHour = DateTime(now.year, now.month, now.day, now.hour).add(const Duration(hours: 1));
+  final todayShown = visibleDates.any((d) => DateUtils.isSameDay(d, now));
+  if (visibleDates.isEmpty || todayShown) return nextHour;
+
+  final day = visibleDates[visibleDates.length ~/ 2];
+  return DateTime(day.year, day.month, day.day, nextHour.hour);
+}
+
 class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   final CalendarController _calendarController = CalendarController();
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _calendarKey = GlobalKey();
   AppCalendarView _currentView = AppCalendarView.threeDay;
   DateTime _displayDate = DateTime.now();
+
+  /// The days the calendar shows, for where a new event starts by default.
+  List<DateTime> _visibleDates = const [];
   CalendarSourceFilter _sourceFilter = CalendarSourceFilter.all;
 
   @override
@@ -63,6 +82,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       if (mounted) {
         setState(() {
           _displayDate = details.visibleDates[details.visibleDates.length ~/ 2];
+          _visibleDates = details.visibleDates;
         });
 
         if (details.visibleDates.isNotEmpty) {
@@ -177,7 +197,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   ),
                   child: CreateEventSheet(
                     habitsAsync: habitsAsync,
-                    initialDate: _displayDate,
+                    initialDate: defaultNewEventStart(_visibleDates, clock.now()),
                   ),
                 ),
               );

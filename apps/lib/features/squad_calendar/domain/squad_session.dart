@@ -1,3 +1,5 @@
+import 'package:habit_tracker/features/habits/domain/models/habit_task_model.dart';
+
 /// A member of a squad, as its calendar names them.
 class SquadSessionMember {
   const SquadSessionMember({required this.userId, required this.name});
@@ -8,6 +10,69 @@ class SquadSessionMember {
   factory SquadSessionMember.fromJson(Map<String, dynamic> json) =>
       SquadSessionMember(userId: json['userId'] as String, name: json['name'] as String);
 }
+
+/// One of a squad event's tasks at one session: done by the caller or not, and by whom.
+class SquadSessionTask {
+  const SquadSessionTask({
+    required this.id,
+    required this.title,
+    required this.done,
+    this.doneBy = const [],
+    this.description,
+    this.priority = TaskPriority.medium,
+    this.estimatedMinutes,
+  });
+
+  final String id;
+  final String title;
+  final String? description;
+  final TaskPriority priority;
+  final int? estimatedMinutes;
+
+  /// The caller has ticked it for this session.
+  final bool done;
+
+  /// Current members who have ticked it for this session.
+  final List<SquadSessionMember> doneBy;
+
+  factory SquadSessionTask.fromJson(Map<String, dynamic> json) => SquadSessionTask(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        description: json['description'] as String?,
+        priority: taskPriorityOf(json['priority'] as int?),
+        estimatedMinutes: json['estimatedMinutes'] as int?,
+        done: json['done'] as bool? ?? false,
+        doneBy: [
+          for (final m in (json['doneBy'] as List? ?? const []).cast<Map<String, dynamic>>()) SquadSessionMember.fromJson(m),
+        ],
+      );
+
+  /// The same task with [done] and [doneBy] as given, for a tick shown before the reload.
+  SquadSessionTask withDone(bool done, List<SquadSessionMember> doneBy) => SquadSessionTask(
+        id: id,
+        title: title,
+        done: done,
+        doneBy: doneBy,
+        description: description,
+        priority: priority,
+        estimatedMinutes: estimatedMinutes,
+      );
+}
+
+/// A task's difficulty as the server sends it — the number a personal task's has — with an
+/// unknown one read as medium.
+TaskPriority taskPriorityOf(int? value) => switch (value) {
+      0 => TaskPriority.low,
+      2 => TaskPriority.high,
+      _ => TaskPriority.medium,
+    };
+
+/// The number the server stores [priority] as.
+int taskPriorityValue(TaskPriority priority) => switch (priority) {
+      TaskPriority.low => 0,
+      TaskPriority.medium => 1,
+      TaskPriority.high => 2,
+    };
 
 /// One session on a squad's calendar. The server expands a series into its sessions, so
 /// every session is drawn as it is — no repeat rule to apply on this side.
@@ -33,6 +98,7 @@ class SquadSession {
     this.createdByName,
     this.doneBy = const [],
     this.reminderMinutesBefore = const [],
+    this.tasks = const [],
   });
 
   final String eventId;
@@ -61,6 +127,9 @@ class SquadSession {
   final List<SquadSessionMember> doneBy;
   final int memberCount;
   final List<int> reminderMinutesBefore;
+
+  /// The event's tasks, each member ticking their own at every session.
+  final List<SquadSessionTask> tasks;
 
   bool get repeats => recurrenceRule != null;
 
@@ -93,6 +162,7 @@ class SquadSession {
         doneBy: doneBy ?? this.doneBy,
         memberCount: memberCount,
         reminderMinutesBefore: reminderMinutesBefore,
+        tasks: tasks,
       );
 
   factory SquadSession.fromJson(Map<String, dynamic> json) {
@@ -116,8 +186,47 @@ class SquadSession {
       ],
       memberCount: json['memberCount'] as int? ?? 0,
       reminderMinutesBefore: (json['reminderMinutesBefore'] as List? ?? const []).cast<int>(),
+      tasks: [
+        for (final t in (json['tasks'] as List? ?? const []).cast<Map<String, dynamic>>()) SquadSessionTask.fromJson(t),
+      ],
     );
   }
+}
+
+/// A task as the event form lists it: an existing one by its [id], which keeps who ticked it,
+/// or a new one.
+class SquadTaskDraft {
+  const SquadTaskDraft({
+    this.id,
+    required this.title,
+    this.description,
+    this.priority = TaskPriority.medium,
+    this.estimatedMinutes,
+  });
+
+  /// A task the event already has, to edit in the form.
+  SquadTaskDraft.of(SquadSessionTask task)
+      : this(
+          id: task.id,
+          title: task.title,
+          description: task.description,
+          priority: task.priority,
+          estimatedMinutes: task.estimatedMinutes,
+        );
+
+  final String? id;
+  final String title;
+  final String? description;
+  final TaskPriority priority;
+  final int? estimatedMinutes;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title.trim(),
+        'description': description,
+        'priority': taskPriorityValue(priority),
+        'estimatedMinutes': estimatedMinutes,
+      };
 }
 
 /// How a squad event repeats: the only two shapes the server accepts, plus none.
@@ -140,7 +249,9 @@ class SquadEventDraft {
     required this.endTime,
     this.repeat = SquadEventRepeat.none,
     this.weekdays = const {},
+    this.categoryId,
     this.reminderMinutesBefore = const [],
+    this.tasks = const [],
   });
 
   final String title;
@@ -150,7 +261,16 @@ class SquadEventDraft {
 
   /// 1 = Monday … 7 = Sunday, for [SquadEventRepeat.weekly].
   final Set<int> weekdays;
+
+  /// One of the squad's own categories, or none.
+  final String? categoryId;
   final List<int> reminderMinutesBefore;
+
+  /// The whole list, in order: saving replaces the event's tasks with it.
+  final List<SquadTaskDraft> tasks;
+
+  /// Monday to Friday, for the weekly repeat's quick pick.
+  static const Set<int> workingDays = {1, 2, 3, 4, 5};
 
   static const List<String> _byDay = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
 
@@ -168,7 +288,9 @@ class SquadEventDraft {
         'startTime': startTime.toUtc().toIso8601String(),
         'endTime': endTime.toUtc().toIso8601String(),
         'recurrenceRule': recurrenceRule,
+        'categoryId': categoryId,
         'reminderMinutesBefore': reminderMinutesBefore,
+        'tasks': [for (final task in tasks) task.toJson()],
       };
 
   /// The weekdays a stored weekly rule names.

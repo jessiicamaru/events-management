@@ -10,6 +10,7 @@ import 'package:habit_tracker/features/squads/presentation/widgets/squad_stats_c
 import 'package:habit_tracker/features/squad_calendar/presentation/widgets/squad_upcoming_section.dart';
 import 'package:habit_tracker/features/squads/presentation/widgets/squad_member_row.dart';
 import 'package:habit_tracker/core/localization/locale_provider.dart';
+import 'package:habit_tracker/core/utils/app_constants.dart';
 import 'package:habit_tracker/features/squads/presentation/screens/squad_chat_screen.dart';
 import 'package:habit_tracker/features/squads/presentation/screens/squad_settings_screen.dart';
 
@@ -101,7 +102,13 @@ class SquadDashboardScreen extends ConsumerWidget {
         children: [
           SquadStatsCard(squad: squad),
           const SizedBox(height: 24),
-          SquadUpcomingSection(squadId: squad.id, squadName: squad.name),
+          SquadUpcomingSection(
+            squadId: squad.id,
+            squadName: squad.name,
+            // The server refuses anyone else; the button follows it.
+            canAdd: squad.members.any((m) =>
+                m.userId == ref.watch(userProfileProvider).value?.id && m.role == AppConstants.squadLeaderRole),
+          ),
           const SizedBox(height: 24),
           Text(isBuddyMode ? translations.translate('buddies') : translations.translate('leaderboard'), style: theme.textTheme.h4),
           const SizedBox(height: 16),

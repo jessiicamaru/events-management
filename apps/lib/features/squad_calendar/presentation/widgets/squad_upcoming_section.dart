@@ -9,10 +9,13 @@ import 'package:habit_tracker/features/squad_calendar/presentation/widgets/squad
 
 /// The squad screen's view of its calendar: the coming week, and a way to add to it.
 class SquadUpcomingSection extends ConsumerWidget {
-  const SquadUpcomingSection({super.key, required this.squadId, required this.squadName});
+  const SquadUpcomingSection({super.key, required this.squadId, required this.squadName, required this.canAdd});
 
   final String squadId;
   final String squadName;
+
+  /// The caller leads the squad; only the leader adds to its calendar.
+  final bool canAdd;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -27,7 +30,8 @@ class SquadUpcomingSection extends ConsumerWidget {
         Row(
           children: [
             Expanded(child: Text(translations.translate('squad_calendar_title'), style: theme.textTheme.h4)),
-            ShadButton.outline(
+            if (canAdd)
+              ShadButton.outline(
               size: ShadButtonSize.sm,
               leading: const Icon(LucideIcons.calendarPlus, size: 16),
               onPressed: () => showSquadEventSheet(context, squadId: squadId, squadName: squadName),
@@ -61,7 +65,11 @@ class SquadUpcomingSection extends ConsumerWidget {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(session.title, style: theme.textTheme.p.copyWith(fontWeight: FontWeight.w600)),
-                                      Text(SquadCalendarStyle.when(locale, session), style: theme.textTheme.muted),
+                                      Text(
+                                        SquadCalendarStyle.when(locale, session,
+                                            nextDayLabel: translations.translate('event_ends_next_day')),
+                                        style: theme.textTheme.muted,
+                                      ),
                                     ],
                                   ),
                                 ),

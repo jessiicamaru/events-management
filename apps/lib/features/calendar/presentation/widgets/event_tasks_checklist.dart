@@ -8,6 +8,7 @@ import 'package:habit_tracker/features/calendar/domain/models/event_model.dart';
 import 'package:habit_tracker/features/calendar/domain/models/event_task_model.dart';
 import 'package:habit_tracker/features/calendar/presentation/events_provider.dart';
 import 'package:habit_tracker/features/calendar/presentation/providers/event_tasks_provider.dart';
+import 'package:habit_tracker/features/calendar/presentation/widgets/task_checklist.dart';
 
 /// The tasks of one event, with a checkbox each.
 ///
@@ -85,160 +86,39 @@ class _EventTasksChecklistState extends ConsumerState<EventTasksChecklist> {
   @override
   Widget build(BuildContext context) {
     final tasksAsync = ref.watch(eventTasksProvider(_tasksEventId));
-    final theme = ShadTheme.of(context);
-    final translations = ref.watch(translationsProvider);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          translations.translate('tasks_checklist'),
-          style: theme.textTheme.small.copyWith(fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 8),
-        Container(
-          decoration: BoxDecoration(
-            border: Border.all(color: theme.colorScheme.border),
-            borderRadius: theme.radius,
-          ),
-          child: tasksAsync.when(
-            data: (stored) {
-              // The series' ticks belong to no particular day, so a template shows none.
-              final tasks = _showingTemplate
-                  ? [for (final t in stored) t.copyWith(isCompleted: false)]
-                  : stored;
+    return TaskChecklist(
+      body: tasksAsync.when(
+        data: (stored) {
+          // The series' ticks belong to no particular day, so a template shows none.
+          final tasks = _showingTemplate ? [for (final t in stored) t.copyWith(isCompleted: false)] : stored;
+          final byId = {for (final t in tasks) t.id: t};
 
-              if (tasks.isEmpty) {
-                return Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Center(
-                    child: Text(
-                      translations.translate('no_tasks_for_event'),
-                      style: theme.textTheme.muted,
-                    ),
-                  ),
-                );
-              }
-
-              final completedCount = tasks.where((t) => t.isCompleted).length;
-              final progress = completedCount / tasks.length;
-
-              return Column(
-                children: [
-                  // Progress header
-                  Padding(
-                    padding: const EdgeInsets.all(12.0),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
-                              value: progress,
-                              backgroundColor: theme.colorScheme.secondary,
-                              color: progress == 1.0 ? Colors.green : theme.colorScheme.primary,
-                              minHeight: 8,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          '$completedCount/${tasks.length}',
-                          style: theme.textTheme.small.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Divider(height: 1),
-                  // Task list
-                  ListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: tasks.length,
-                    itemBuilder: (context, index) {
-                      final task = tasks[index];
-                      return Container(
-                        decoration: BoxDecoration(
-                          border: index < tasks.length - 1
-                              ? Border(bottom: BorderSide(color: theme.colorScheme.border))
-                              : null,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 12.0),
-                          child: ShadCheckbox(
-                            value: task.isCompleted,
-                            // Disabled while the day is being split off, so a second tap
-                            // cannot act on the series' tasks meanwhile.
-                            onChanged: _splittingOff ? null : (val) => _toggle(task, val),
-                            label: _TaskLabel(task: task),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              );
-            },
-            loading: () => const Padding(
-              padding: EdgeInsets.all(16.0),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-            error: (err, stack) => Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Text('Error: $err'),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _TaskLabel extends StatelessWidget {
-  const _TaskLabel({required this.task});
-
-  final EventTaskModel task;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = ShadTheme.of(context);
-
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                task.title,
-                style: TextStyle(
-                  decoration: task.isCompleted ? TextDecoration.lineThrough : null,
-                  color: task.isCompleted ? theme.colorScheme.mutedForeground : null,
-                ),
-              ),
-              if (task.description != null)
-                Text(
-                  task.description!,
-                  style: theme.textTheme.small.copyWith(
-                    color: theme.colorScheme.mutedForeground,
-                    fontSize: 11,
-                  ),
+          return TaskChecklistBody(
+            items: [
+              for (final t in tasks)
+                TaskChecklistItem(
+                  id: t.id,
+                  title: t.title,
+                  done: t.isCompleted,
+                  description: t.description,
+                  estimatedMinutes: t.estimatedMinutes,
                 ),
             ],
-          ),
+            // Disabled while the day is being split off, so a second tap cannot act on the
+            // series' tasks meanwhile.
+            onChanged: _splittingOff ? null : (item, done) => _toggle(byId[item.id]!, done),
+          );
+        },
+        loading: () => const Padding(
+          padding: EdgeInsets.all(16.0),
+          child: Center(child: CircularProgressIndicator()),
         ),
-        if (task.estimatedMinutes != null)
-          ShadBadge.secondary(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(LucideIcons.clock, size: 10),
-                const SizedBox(width: 4),
-                Text('${task.estimatedMinutes}m'),
-              ],
-            ),
-          ),
-      ],
+        error: (err, stack) => Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Text('Error: $err'),
+        ),
+      ),
     );
   }
 }

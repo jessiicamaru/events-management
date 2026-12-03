@@ -1,6 +1,7 @@
 import 'package:signalr_netcore/hub_connection.dart';
 import 'package:habit_tracker/core/network/api_service.dart';
 import 'package:habit_tracker/core/network/signalr_provider.dart';
+import 'package:habit_tracker/features/calendar/models/event_category.dart';
 import 'package:habit_tracker/features/squad_calendar/domain/squad_session.dart';
 
 /// The squad calendar's endpoints, recorded. Everything else on [ApiService] is unused here.
@@ -18,6 +19,12 @@ class FakeSquadCalendarApi implements ApiService {
   Object? failNext;
 
   int awardedXp = 10;
+
+  /// Each squad's own categories.
+  Map<String, List<EventCategory>> categories = {};
+
+  @override
+  Future<List<EventCategory>> fetchEventCategories({String? squadId}) async => categories[squadId] ?? const [];
 
   void _maybeFail() {
     final failure = failNext;
@@ -67,6 +74,12 @@ class FakeSquadCalendarApi implements ApiService {
   }
 
   @override
+  Future<void> setSquadTaskDone(String eventId, String taskId, String occurrenceDate, {required bool done}) async {
+    _maybeFail();
+    calls.add('task:$eventId:$taskId:$occurrenceDate:$done');
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError('${invocation.memberName}');
 
   /// A daily 06:00–06:45 run of "Chạy sáng" on [day], local.
@@ -80,6 +93,7 @@ class FakeSquadCalendarApi implements ApiService {
     String? recurrenceRule = 'RRULE:FREQ=DAILY',
     List<SquadSessionMember> doneBy = const [],
     int memberCount = 3,
+    List<SquadSessionTask> tasks = const [],
   }) {
     final d = day ?? DateTime(2026, 9, 28);
     return SquadSession(
@@ -97,6 +111,7 @@ class FakeSquadCalendarApi implements ApiService {
       checkedIn: checkedIn,
       doneBy: doneBy,
       memberCount: memberCount,
+      tasks: tasks,
     );
   }
 }

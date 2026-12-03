@@ -83,12 +83,12 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
         }
 
         [Fact]
-        public async Task ShouldLetOnlyTheCreatorAndTheLeaderManageAnEvent()
+        public async Task ShouldLetOnlyTheLeaderManageAnEvent()
         {
             _f.DailyRun();
 
-            (await Read(Member)).Should().OnlyContain(s => s.CanManage, "Member made it");
             (await Read(Leader)).Should().OnlyContain(s => s.CanManage, "the leader manages every event");
+            (await Read(Member)).Should().OnlyContain(s => !s.CanManage, "making it does not make it theirs");
             (await Read(OtherMember)).Should().OnlyContain(s => !s.CanManage);
             (await Read(OtherMember)).First().CreatedByName.Should().Be("Minh");
         }

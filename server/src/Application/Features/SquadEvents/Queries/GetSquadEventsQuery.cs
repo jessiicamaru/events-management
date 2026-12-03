@@ -8,10 +8,22 @@ namespace HabitTracker.Application.Features.SquadEvents.Queries
     /// <summary>A member, as a squad's calendar names them.</summary>
     public sealed record SquadEventMemberDto(string UserId, string Name);
 
+    /// <summary>One of an event's tasks at one session.</summary>
+    /// <param name="Done">The caller has ticked it for this session.</param>
+    /// <param name="DoneBy">Current members who have ticked it for this session.</param>
+    public sealed record SquadEventTaskDto(
+        Guid Id,
+        string Title,
+        string? Description,
+        Priority Priority,
+        int? EstimatedMinutes,
+        bool Done,
+        IReadOnlyList<SquadEventMemberDto> DoneBy);
+
     /// <summary>One session on a squad's calendar, as the app draws it.</summary>
     /// <param name="Start">UTC.</param>
     /// <param name="OccurrenceDate">The local day that names this session: "yyyy-MM-dd". A check-in is filed under it.</param>
-    /// <param name="CanManage">The caller made the event or leads the squad, so may edit or delete it.</param>
+    /// <param name="CanManage">The caller leads the squad, so may edit or delete it.</param>
     /// <param name="CheckedIn">The caller has done this session.</param>
     /// <param name="DoneBy">Current members who have done it; someone who has left is not listed.</param>
     /// <param name="MemberCount">Approved members now, what <paramref name="DoneBy"/> is out of.</param>
@@ -31,7 +43,8 @@ namespace HabitTracker.Application.Features.SquadEvents.Queries
         bool CheckedIn,
         IReadOnlyList<SquadEventMemberDto> DoneBy,
         int MemberCount,
-        IReadOnlyList<int> ReminderMinutesBefore);
+        IReadOnlyList<int> ReminderMinutesBefore,
+        IReadOnlyList<SquadEventTaskDto> Tasks);
 
     /// <summary>
     /// Every session in [<see cref="From"/>, <see cref="To"/>) on the calendars of the squads the
@@ -87,6 +100,10 @@ namespace HabitTracker.Application.Features.SquadEvents.Queries
                     events.Select(e => e.Id).ToList(), sessions.Min(s => s.Date), sessions.Max(s => s.Date)))
                 .ToLookup(c => (c.SquadEventId, c.OccurrenceDate));
             var names = squads.ToDictionary(s => s.Id, s => s.Name);
+            var tasks = (await _events.GetTasksAsync(events.Select(e => e.Id).ToList())).ToLookup(t => t.SquadEventId);
+            var ticks = (await _events.GetTaskChecksAsync(
+                    tasks.SelectMany(g => g).Select(t => t.Id).ToList(), sessions.Min(s => s.Date), sessions.Max(s => s.Date)))
+                .ToLookup(c => (c.SquadEventTaskId, c.OccurrenceDate));
 
             return sessions.Select(session =>
             {
@@ -107,11 +124,23 @@ namespace HabitTracker.Application.Features.SquadEvents.Queries
                     e.CategoryId,
                     e.CreatedByUserId,
                     squadMembers.FirstOrDefault(m => m.UserId == e.CreatedByUserId) is { } creator ? NameOf(creator) : null,
-                    e.CreatedByUserId == request.UserId || SquadAccess.CanManage(caller),
+                    SquadAccess.CanManage(caller),
                     doneIds.Contains(request.UserId),
                     squadMembers.Where(m => doneIds.Contains(m.UserId)).Select(m => new SquadEventMemberDto(m.UserId, NameOf(m))).ToList(),
                     squadMembers.Count,
-                    e.ReminderMinutesBefore);
+                    e.ReminderMinutesBefore,
+                    tasks[e.Id].Select(task =>
+                    {
+                        var tickedBy = ticks[(task.Id, session.Date)].Select(c => c.UserId).ToHashSet();
+                        return new SquadEventTaskDto(
+                            task.Id,
+                            task.Title,
+                            task.Description,
+                            task.Priority,
+                            task.EstimatedMinutes,
+                            tickedBy.Contains(request.UserId),
+                            squadMembers.Where(m => tickedBy.Contains(m.UserId)).Select(m => new SquadEventMemberDto(m.UserId, NameOf(m))).ToList());
+                    }).ToList());
             }).ToList();
         }
 

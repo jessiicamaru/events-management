@@ -3,8 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:habit_tracker/core/localization/locale_provider.dart';
 import 'package:habit_tracker/features/calendar/domain/models/event_task_model.dart';
-import 'package:habit_tracker/features/habits/domain/models/habit_task_model.dart';
 import 'package:habit_tracker/features/calendar/presentation/providers/event_tasks_provider.dart';
+import 'package:habit_tracker/features/calendar/presentation/widgets/task_form_dialog.dart';
+import 'package:habit_tracker/features/calendar/presentation/widgets/task_priority_badge.dart';
 
 class EventTasksEditor extends ConsumerStatefulWidget {
   final String? eventId;
@@ -193,7 +194,7 @@ class _EventTasksEditorState extends ConsumerState<EventTasksEditor> {
                     ],
                   ),
                 ),
-                _buildPriorityBadge(task.priority, theme),
+                TaskPriorityBadge(priority: task.priority),
                 ShadButton.ghost(
                   size: ShadButtonSize.sm,
                   onPressed: () => _showTaskDialog(context, task: task),
@@ -219,163 +220,49 @@ class _EventTasksEditorState extends ConsumerState<EventTasksEditor> {
     );
   }
 
-  Widget _buildPriorityBadge(TaskPriority priority, ShadThemeData theme) {
-    Color color;
-    String label;
-    final translations = ref.watch(translationsProvider);
-    switch (priority) {
-      case TaskPriority.high:
-        color = Colors.red;
-        label = translations.translate('priority_high');
-        break;
-      case TaskPriority.medium:
-        color = Colors.orange;
-        label = translations.translate('priority_medium');
-        break;
-      case TaskPriority.low:
-        color = Colors.green;
-        label = translations.translate('priority_low');
-        break;
+  Future<void> _showTaskDialog(BuildContext context, {EventTaskModel? task}) async {
+    final value = await showTaskFormDialog(
+      context,
+      initial: task == null
+          ? null
+          : TaskFormValue(
+              title: task.title,
+              description: task.description,
+              priority: task.priority,
+              estimatedMinutes: task.estimatedMinutes,
+            ),
+    );
+    if (value == null || !mounted) return;
+
+    if (task != null) {
+      final updated = task.copyWith(
+        title: value.title,
+        description: value.description,
+        priority: value.priority,
+        estimatedMinutes: value.estimatedMinutes,
+      );
+      if (_isLocalMode) {
+        _updateLocalTasks(_localTasks.map((t) => t.id == task.id ? updated : t).toList());
+      } else {
+        ref.read(eventTasksProvider(widget.eventId!).notifier).updateTask(updated);
+      }
+      return;
     }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: color.withValues(alpha: 0.2)),
-      ),
-      child: Text(
-        label,
-        style: theme.textTheme.small.copyWith(color: color, fontSize: 10, fontWeight: FontWeight.bold),
-      ),
+
+    final newTask = EventTaskModel(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      eventId: widget.eventId ?? 'temp',
+      title: value.title,
+      description: value.description,
+      order: 999,
+      priority: value.priority,
+      estimatedMinutes: value.estimatedMinutes,
+      isCompleted: false,
     );
-  }
-
-  void _showTaskDialog(BuildContext context, {EventTaskModel? task}) {
-    final isEdit = task != null;
-    final titleController = TextEditingController(text: task?.title);
-    final descController = TextEditingController(text: task?.description);
-    final estimateController = TextEditingController(text: task?.estimatedMinutes?.toString());
-    TaskPriority selectedPriority = task?.priority ?? TaskPriority.medium;
-
-    showDialog(
-      context: context,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setState) {
-            final translations = ref.read(translationsProvider);
-            return ShadDialog(
-              title: Text(isEdit ? translations.translate('edit_task') : translations.translate('add_task')),
-              actions: [
-                ShadButton.secondary(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text(translations.translate('cancel')),
-                ),
-                ShadButton(
-                  onPressed: () {
-                    if (titleController.text.trim().isEmpty) return;
-                    
-                    int? estimatedMinutes;
-                    if (estimateController.text.isNotEmpty) {
-                      estimatedMinutes = int.tryParse(estimateController.text);
-                    }
-
-                    if (isEdit) {
-                      final updated = task.copyWith(
-                        title: titleController.text.trim(),
-                        description: descController.text.trim().isEmpty ? null : descController.text.trim(),
-                        priority: selectedPriority,
-                        estimatedMinutes: estimatedMinutes,
-                      );
-                      
-                      if (_isLocalMode) {
-                        final updatedList = _localTasks.map((t) => t.id == task.id ? updated : t).toList();
-                        _updateLocalTasks(updatedList);
-                      } else {
-                        ref.read(eventTasksProvider(widget.eventId!).notifier).updateTask(updated);
-                      }
-                    } else {
-                      final newTask = EventTaskModel(
-                        id: DateTime.now().millisecondsSinceEpoch.toString(),
-                        eventId: widget.eventId ?? 'temp',
-                        title: titleController.text.trim(),
-                        description: descController.text.trim().isEmpty ? null : descController.text.trim(),
-                        order: 999,
-                        priority: selectedPriority,
-                        estimatedMinutes: estimatedMinutes,
-                        isCompleted: false,
-                      );
-                      
-                      if (_isLocalMode) {
-                        _updateLocalTasks([..._localTasks, newTask]);
-                      } else {
-                        ref.read(eventTasksProvider(widget.eventId!).notifier).addTask(newTask);
-                      }
-                    }
-                    Navigator.of(context).pop();
-                  },
-                  child: Text(translations.translate('save_btn')),
-                ),
-              ],
-              child: Container(
-                width: 400,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ShadInput(
-                      controller: titleController,
-                      placeholder: Text(translations.translate('task_title_placeholder')),
-                    ),
-                    const SizedBox(height: 12),
-                    ShadInput(
-                      controller: descController,
-                      placeholder: Text(translations.translate('description_optional')),
-                      maxLines: 3,
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ShadSelect<TaskPriority>(
-                            placeholder: Text(translations.translate('priority_label')),
-                            initialValue: selectedPriority,
-                            onChanged: (val) {
-                              if (val != null) setState(() => selectedPriority = val);
-                            },
-                            options: [
-                              ShadOption(value: TaskPriority.low, child: Text(translations.translate('priority_low'))),
-                              ShadOption(value: TaskPriority.medium, child: Text(translations.translate('priority_medium'))),
-                              ShadOption(value: TaskPriority.high, child: Text(translations.translate('priority_high'))),
-                            ],
-                            selectedOptionBuilder: (context, value) {
-                              final label = value == TaskPriority.high 
-                                  ? translations.translate('priority_high')
-                                  : value == TaskPriority.medium
-                                      ? translations.translate('priority_medium')
-                                      : translations.translate('priority_low');
-                              return Text(label.toUpperCase());
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: ShadInput(
-                            controller: estimateController,
-                            placeholder: Text(translations.translate('est_minutes_placeholder')),
-                            keyboardType: TextInputType.number,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
+    if (_isLocalMode) {
+      _updateLocalTasks([..._localTasks, newTask]);
+    } else {
+      ref.read(eventTasksProvider(widget.eventId!).notifier).addTask(newTask);
+    }
   }
 }

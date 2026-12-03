@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:habit_tracker/core/localization/locale_provider.dart';
+import 'package:habit_tracker/core/utils/time_range_format.dart';
 import 'package:habit_tracker/features/squad_calendar/domain/squad_session.dart';
 import 'package:habit_tracker/features/squad_calendar/presentation/squad_calendar_style.dart';
 
@@ -76,6 +77,15 @@ class SquadSessionCard extends ConsumerWidget {
                         ),
                       ],
                     ],
+                  ),
+                ],
+                if (!isCompact) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    formatTimeRange(session.startTime, session.endTime, nextDayLabel: translations.translate('event_ends_next_day')),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.small.copyWith(fontSize: 12, height: 1.2, color: color.withValues(alpha: 0.9)),
                   ),
                 ],
               ],

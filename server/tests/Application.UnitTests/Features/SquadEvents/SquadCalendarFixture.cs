@@ -123,6 +123,17 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
             return meetup;
         }
 
+        /// <summary>Gives <paramref name="squadEvent"/> tasks with these titles, in order.</summary>
+        public List<SquadEventTask> AddTasks(SquadEvent squadEvent, params string[] titles)
+        {
+            var tasks = titles.Select((title, order) => new SquadEventTask { SquadEventId = squadEvent.Id, Title = title, Order = order }).ToList();
+            Events.Tasks.AddRange(tasks);
+            return tasks;
+        }
+
+        public void Tick(SquadEventTask task, string userId, DateOnly day) =>
+            Events.TaskChecks.Add(new SquadEventTaskCheck { SquadEventTaskId = task.Id, UserId = userId, OccurrenceDate = day });
+
         public void CheckIn(SquadEvent squadEvent, string userId, DateOnly day, int xp = XpRules.BaseXp) =>
             Events.CheckIns.Add(new SquadEventCheckIn { SquadEventId = squadEvent.Id, UserId = userId, OccurrenceDate = day, AwardedXp = xp });
     }
@@ -132,6 +143,8 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
     {
         public List<SquadEvent> Items { get; } = new();
         public List<SquadEventCheckIn> CheckIns { get; } = new();
+        public List<SquadEventTask> Tasks { get; } = new();
+        public List<SquadEventTaskCheck> TaskChecks { get; } = new();
 
         public Task<List<SquadEvent>> GetForSquadsAsync(IReadOnlyCollection<Guid> squadIds, DateTime fromUtc, DateTime toUtc) =>
             Task.FromResult(Items.Where(e => squadIds.Contains(e.SquadId)
@@ -151,6 +164,9 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
         {
             Items.Remove(squadEvent);
             CheckIns.RemoveAll(c => c.SquadEventId == squadEvent.Id);
+            var taskIds = Tasks.Where(t => t.SquadEventId == squadEvent.Id).Select(t => t.Id).ToHashSet();
+            TaskChecks.RemoveAll(c => taskIds.Contains(c.SquadEventTaskId));
+            Tasks.RemoveAll(t => taskIds.Contains(t.Id));
             return Task.CompletedTask;
         }
 
@@ -179,6 +195,64 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
         public Task MoveCheckInsAsync(Guid eventId, DateOnly from, DateOnly to)
         {
             foreach (var c in CheckIns.Where(c => c.SquadEventId == eventId && c.OccurrenceDate == from)) c.OccurrenceDate = to;
+            return Task.CompletedTask;
+        }
+
+        public Task<List<SquadEventTask>> GetTasksAsync(IReadOnlyCollection<Guid> eventIds) =>
+            Task.FromResult(Tasks.Where(t => eventIds.Contains(t.SquadEventId)).OrderBy(t => t.Order).ToList());
+
+        public Task ReplaceTasksAsync(Guid eventId, IReadOnlyList<SquadEventTaskFields> tasks)
+        {
+            var existing = Tasks.Where(t => t.SquadEventId == eventId).ToList();
+            var kept = new HashSet<Guid>();
+            for (var order = 0; order < tasks.Count; order++)
+            {
+                var task = tasks[order].Id is { } taskId ? existing.FirstOrDefault(t => t.Id == taskId) : null;
+                if (task == null)
+                {
+                    task = new SquadEventTask { SquadEventId = eventId };
+                    Tasks.Add(task);
+                }
+                else
+                {
+                    kept.Add(task.Id);
+                }
+                task.Apply(tasks[order], order);
+            }
+            foreach (var gone in existing.Where(t => !kept.Contains(t.Id)))
+            {
+                Tasks.Remove(gone);
+                TaskChecks.RemoveAll(c => c.SquadEventTaskId == gone.Id);
+            }
+            return Task.CompletedTask;
+        }
+
+        public Task<List<SquadEventTaskCheck>> GetTaskChecksAsync(IReadOnlyCollection<Guid> taskIds, DateOnly from, DateOnly to) =>
+            Task.FromResult(TaskChecks.Where(c => taskIds.Contains(c.SquadEventTaskId) && c.OccurrenceDate >= from && c.OccurrenceDate <= to).ToList());
+
+        public Task<SquadEventTaskCheck?> GetTaskCheckAsync(Guid taskId, string userId, DateOnly occurrenceDate) =>
+            Task.FromResult(TaskChecks.FirstOrDefault(c => c.SquadEventTaskId == taskId && c.UserId == userId && c.OccurrenceDate == occurrenceDate));
+
+        public Task<bool> TryAddTaskCheckAsync(SquadEventTaskCheck check)
+        {
+            if (TaskChecks.Any(c => c.SquadEventTaskId == check.SquadEventTaskId && c.UserId == check.UserId && c.OccurrenceDate == check.OccurrenceDate))
+            {
+                return Task.FromResult(false);
+            }
+            TaskChecks.Add(check);
+            return Task.FromResult(true);
+        }
+
+        public Task DeleteTaskCheckAsync(SquadEventTaskCheck check)
+        {
+            TaskChecks.Remove(check);
+            return Task.CompletedTask;
+        }
+
+        public Task MoveTaskChecksAsync(Guid eventId, DateOnly from, DateOnly to)
+        {
+            var taskIds = Tasks.Where(t => t.SquadEventId == eventId).Select(t => t.Id).ToHashSet();
+            foreach (var c in TaskChecks.Where(c => taskIds.Contains(c.SquadEventTaskId) && c.OccurrenceDate == from)) c.OccurrenceDate = to;
             return Task.CompletedTask;
         }
     }

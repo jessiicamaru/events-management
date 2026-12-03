@@ -19,7 +19,7 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
 
         private static readonly DateOnly Monday = new(2026, 9, 28);
 
-        private CreateSquadEventCommand Create(string caller = Member, Action<CreateSquadEventCommand>? change = null)
+        private CreateSquadEventCommand Create(string caller = Leader, Action<CreateSquadEventCommand>? change = null)
         {
             var command = new CreateSquadEventCommand
             {
@@ -56,10 +56,20 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
             var saved = _f.Events.Items.Single();
             saved.Id.Should().Be(result.Id!.Value);
             saved.SquadId.Should().Be(_f.Squad.Id);
-            saved.CreatedByUserId.Should().Be(Member, "the caller from the token");
+            saved.CreatedByUserId.Should().Be(Leader, "the caller from the token");
             saved.Title.Should().Be("Chạy bộ nhóm");
             saved.ReminderMinutesBefore.Should().Equal(15);
             _f.Published.Select(p => p.SquadId).Should().Equal(_f.Squad.Id);
+        }
+
+        [Fact]
+        public async Task Create_ShouldBeForTheLeaderOnly_NotAnyMember()
+        {
+            var result = await _f.Handlers.Handle(Create(Member), CancellationToken.None);
+
+            result.Outcome.Should().Be(SquadEventOutcome.Forbidden);
+            _f.Events.Items.Should().BeEmpty();
+            _f.Published.Should().BeEmpty();
         }
 
         [Theory]
@@ -113,12 +123,12 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
         // ── Update and delete ────────────────────────────────────────────────────────────
 
         [Theory]
-        [InlineData(Member, SquadEventOutcome.Done)]
         [InlineData(Leader, SquadEventOutcome.Done)]
+        [InlineData(Member, SquadEventOutcome.Forbidden)] // made the event, and still not theirs to change
         [InlineData(OtherMember, SquadEventOutcome.Forbidden)]
         [InlineData(Pending, SquadEventOutcome.NotFound)]
         [InlineData(Stranger, SquadEventOutcome.NotFound)]
-        public async Task Update_ShouldBeForTheCreatorAndTheLeader(string caller, SquadEventOutcome expected)
+        public async Task Update_ShouldBeForTheLeaderOnly(string caller, SquadEventOutcome expected)
         {
             var run = _f.DailyRun();
 
@@ -136,7 +146,7 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
             _f.CheckIn(run, Member, Monday);
 
             await _f.Handlers.Handle(
-                UpdateOf(run, Member, Utc(2026, 9, 21, 18, 0), Utc(2026, 9, 21, 18, 45), run.RecurrenceRule), CancellationToken.None);
+                UpdateOf(run, Leader, Utc(2026, 9, 21, 18, 0), Utc(2026, 9, 21, 18, 45), run.RecurrenceRule), CancellationToken.None);
 
             _f.Events.CheckIns.Single().OccurrenceDate.Should().Be(Monday);
         }
@@ -148,7 +158,7 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
             _f.CheckIn(meetup, Member, new DateOnly(2026, 9, 30));
 
             await _f.Handlers.Handle(
-                UpdateOf(meetup, Member, Utc(2026, 10, 1, 19, 0), Utc(2026, 10, 1, 20, 0), null), CancellationToken.None);
+                UpdateOf(meetup, Leader, Utc(2026, 10, 1, 19, 0), Utc(2026, 10, 1, 20, 0), null), CancellationToken.None);
 
             _f.Events.CheckIns.Single().OccurrenceDate.Should().Be(new DateOnly(2026, 10, 1));
         }
@@ -160,7 +170,7 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
             SquadEventRules.SkipDay(run, SquadEventRules.SessionOn(run, Monday)!);
 
             await _f.Handlers.Handle(
-                UpdateOf(run, Member, run.StartTime, run.EndTime, "RRULE:FREQ=WEEKLY;BYDAY=MO"), CancellationToken.None);
+                UpdateOf(run, Leader, run.StartTime, run.EndTime, "RRULE:FREQ=WEEKLY;BYDAY=MO"), CancellationToken.None);
 
             run.RecurrenceExceptionDates.Should().BeNull("the skipped days were days of the old rule");
         }
@@ -179,15 +189,17 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
         }
 
         [Fact]
-        public async Task Delete_WithoutADay_ShouldRemoveTheEvent_AndIsRefusedToOtherMembers()
+        public async Task Delete_WithoutADay_ShouldRemoveTheEvent_AndIsRefusedToEveryoneButTheLeader()
         {
             var meetup = _f.Meetup();
 
             (await _f.Handlers.Handle(new DeleteSquadEventCommand(OtherMember, meetup.Id), CancellationToken.None)).Outcome
                 .Should().Be(SquadEventOutcome.Forbidden);
+            (await _f.Handlers.Handle(new DeleteSquadEventCommand(Member, meetup.Id), CancellationToken.None)).Outcome
+                .Should().Be(SquadEventOutcome.Forbidden, "making it does not make it theirs");
             _f.Events.Items.Should().Contain(meetup);
 
-            (await _f.Handlers.Handle(new DeleteSquadEventCommand(Member, meetup.Id), CancellationToken.None)).Outcome
+            (await _f.Handlers.Handle(new DeleteSquadEventCommand(Leader, meetup.Id), CancellationToken.None)).Outcome
                 .Should().Be(SquadEventOutcome.Done);
             _f.Events.Items.Should().BeEmpty();
         }

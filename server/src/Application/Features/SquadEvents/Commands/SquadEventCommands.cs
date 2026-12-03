@@ -13,7 +13,7 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
         /// <summary>No such event, or the caller is not an approved member of its squad — the same answer, so a stranger learns nothing.</summary>
         NotFound,
 
-        /// <summary>A member, but not the event's creator nor the squad's leader.</summary>
+        /// <summary>A member, but not the squad's leader.</summary>
         Forbidden,
 
         /// <summary>The fields cannot be saved; <see cref="SquadEventResult.Error"/> says why.</summary>
@@ -26,6 +26,17 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
     {
         public static SquadEventResult Invalid(string error) => new(SquadEventOutcome.Invalid, Error: error);
     }
+
+    /// <summary>
+    /// A task as the leader lists it: an existing one by its id (keeping who ticked it), or a new
+    /// one. The same fields a personal event's task has.
+    /// </summary>
+    public sealed record SquadEventTaskInput(
+        Guid? Id,
+        string Title,
+        string? Description = null,
+        Priority Priority = Priority.Medium,
+        int? EstimatedMinutes = null);
 
     /// <summary>The fields a squad event is created or replaced with.</summary>
     public abstract class SquadEventFields
@@ -40,20 +51,26 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
         public Guid? CategoryId { get; set; }
         public List<int>? ReminderMinutesBefore { get; set; }
 
+        /// <summary>The event's tasks, in order. Null on an update keeps them as they are.</summary>
+        public List<SquadEventTaskInput>? Tasks { get; set; }
+
         internal DateTime StartUtc => RecurrenceExceptions.ToUtc(StartTime);
         internal DateTime EndUtc => RecurrenceExceptions.ToUtc(EndTime);
         internal string? Rule => string.IsNullOrWhiteSpace(RecurrenceRule) ? null : RecurrenceRule.Trim();
     }
 
-    /// <summary>Adds an event to a squad's calendar. Any approved member may.</summary>
+    /// <summary>
+    /// Adds an event to a squad's calendar. Only the squad's leader may: the calendar is the
+    /// squad's, and everyone in it takes part in every event.
+    /// </summary>
     public class CreateSquadEventCommand : SquadEventFields, IRequest<SquadEventResult>
     {
         public Guid SquadId { get; set; }
     }
 
     /// <summary>
-    /// Replaces an event's fields — for a series, every session of it. Its creator or the
-    /// squad's leader may. Check-ins are filed by day, so moving a series to another hour keeps
+    /// Replaces an event's fields — for a series, every session of it. Only the squad's leader
+    /// may. Check-ins are filed by day, so moving a series to another hour keeps
     /// them; moving a single session to another day takes its check-ins along.
     /// </summary>
     public class UpdateSquadEventCommand : SquadEventFields, IRequest<SquadEventResult>
@@ -62,8 +79,8 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
     }
 
     /// <summary>
-    /// Deletes an event, or with <see cref="OccurrenceDate"/> takes one day off a series. Its
-    /// creator or the squad's leader may. XP already granted for it stays: it was earned.
+    /// Deletes an event, or with <see cref="OccurrenceDate"/> takes one day off a series. Only
+    /// the squad's leader may. XP already granted for it stays: it was earned.
     /// </summary>
     public record DeleteSquadEventCommand(string CallerUserId, Guid EventId, DateOnly? OccurrenceDate = null)
         : IRequest<SquadEventResult>;
@@ -76,13 +93,31 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
     public record UndoSquadEventCheckInCommand(string CallerUserId, Guid EventId, DateOnly OccurrenceDate)
         : IRequest<SquadEventResult>;
 
+    /// <summary>
+    /// The caller ticks one of the event's tasks for one session, or takes the tick back. Any
+    /// approved member may, for themselves; it grants no XP and does not mark the session done.
+    /// </summary>
+    public record SetSquadEventTaskCheckCommand(string CallerUserId, Guid EventId, Guid TaskId, DateOnly OccurrenceDate, bool Done)
+        : IRequest<SquadEventResult>;
+
     public class SquadEventCommandHandlers :
         IRequestHandler<CreateSquadEventCommand, SquadEventResult>,
         IRequestHandler<UpdateSquadEventCommand, SquadEventResult>,
         IRequestHandler<DeleteSquadEventCommand, SquadEventResult>,
         IRequestHandler<CheckInSquadEventCommand, SquadEventResult>,
-        IRequestHandler<UndoSquadEventCheckInCommand, SquadEventResult>
+        IRequestHandler<UndoSquadEventCheckInCommand, SquadEventResult>,
+        IRequestHandler<SetSquadEventTaskCheckCommand, SquadEventResult>
     {
+        /// <summary>Tasks an event may list.</summary>
+        public const int MaxTasks = 20;
+
+        public const int MaxTaskTitleLength = 200;
+
+        public const int MaxTaskDescriptionLength = 1000;
+
+        /// <summary>The longest a task may be estimated to take: a day.</summary>
+        public const int MaxTaskMinutes = 24 * 60;
+
         private readonly ISquadEventRepository _events;
         private readonly ISquadRepository _squads;
         private readonly IEventCategoryRepository _categories;
@@ -112,7 +147,8 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
         public async Task<SquadEventResult> Handle(CreateSquadEventCommand request, CancellationToken cancellationToken)
         {
             var membership = await _squads.GetMembershipAsync(request.SquadId, request.CallerUserId);
-            if (!SquadAccess.CanContribute(membership)) return new(SquadEventOutcome.NotFound);
+            if (!SquadAccess.CanRead(membership)) return new(SquadEventOutcome.NotFound);
+            if (!SquadAccess.CanManage(membership)) return new(SquadEventOutcome.Forbidden);
 
             var problem = await ProblemAsync(request, request.SquadId);
             if (problem != null) return SquadEventResult.Invalid(problem);
@@ -126,7 +162,12 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
                 UpdatedAt = now,
             };
             Apply(squadEvent, request);
-            await _events.AddAsync(squadEvent);
+            await _unitOfWork.ExecuteInTransactionAsync(async () =>
+            {
+                await _events.AddAsync(squadEvent);
+                if (request.Tasks is { Count: > 0 } tasks) await _events.ReplaceTasksAsync(squadEvent.Id, TasksOf(tasks));
+                return true;
+            }, cancellationToken);
 
             await _publisher.Publish(new SquadCalendarUpdatedEvent(request.SquadId), cancellationToken);
             return new(SquadEventOutcome.Done, squadEvent.Id);
@@ -149,9 +190,15 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
                 squadEvent.UpdatedAt = _clock.GetUtcNow().UtcDateTime;
                 await _events.UpdateAsync(squadEvent);
 
+                if (request.Tasks != null) await _events.ReplaceTasksAsync(squadEvent.Id, TasksOf(request.Tasks));
+
                 // A single session moved to another day is still that session: who did it goes along.
                 var newDay = SquadEventRules.LocalDate(squadEvent.StartTime);
-                if (staysSingle && newDay != oldDay) await _events.MoveCheckInsAsync(squadEvent.Id, oldDay, newDay);
+                if (staysSingle && newDay != oldDay)
+                {
+                    await _events.MoveCheckInsAsync(squadEvent.Id, oldDay, newDay);
+                    await _events.MoveTaskChecksAsync(squadEvent.Id, oldDay, newDay);
+                }
                 return true;
             }, cancellationToken);
 
@@ -238,6 +285,53 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
             return new(SquadEventOutcome.Done, squadEvent.Id, AwardedXp: checkIn.AwardedXp);
         }
 
+        public async Task<SquadEventResult> Handle(SetSquadEventTaskCheckCommand request, CancellationToken cancellationToken)
+        {
+            var (squadEvent, refusal) = await ForMemberAsync(request.EventId, request.CallerUserId);
+            if (refusal != null) return refusal;
+
+            // The task must be this event's: a tick filed under another event's task would show there.
+            var tasks = await _events.GetTasksAsync(new[] { squadEvent!.Id });
+            if (tasks.All(t => t.Id != request.TaskId)) return new(SquadEventOutcome.NotFound);
+
+            // Any session, the coming ones included, as a personal event's tasks are: a tick
+            // grants nothing, so there is nothing to claim early — unlike a check-in.
+            if (SquadEventRules.SessionOn(squadEvent, request.OccurrenceDate) == null)
+            {
+                return SquadEventResult.Invalid("The event has no session that day.");
+            }
+
+            var existing = await _events.GetTaskCheckAsync(request.TaskId, request.CallerUserId, request.OccurrenceDate);
+            var changed = false;
+            if (request.Done && existing == null)
+            {
+                // False when a second tap or another device got there first: already ticked.
+                changed = await _events.TryAddTaskCheckAsync(new SquadEventTaskCheck
+                {
+                    SquadEventTaskId = request.TaskId,
+                    UserId = request.CallerUserId,
+                    OccurrenceDate = request.OccurrenceDate,
+                    CheckedAt = _clock.GetUtcNow().UtcDateTime,
+                });
+            }
+            else if (!request.Done && existing != null)
+            {
+                await _events.DeleteTaskCheckAsync(existing);
+                changed = true;
+            }
+
+            if (changed) await _publisher.Publish(new SquadCalendarUpdatedEvent(squadEvent.SquadId), cancellationToken);
+            return new(SquadEventOutcome.Done, squadEvent.Id);
+        }
+
+        private static IReadOnlyList<SquadEventTaskFields> TasksOf(IEnumerable<SquadEventTaskInput> tasks) =>
+            tasks.Select(t => new SquadEventTaskFields(
+                t.Id,
+                t.Title.Trim(),
+                string.IsNullOrWhiteSpace(t.Description) ? null : t.Description.Trim(),
+                t.Priority,
+                t.EstimatedMinutes)).ToList();
+
         /// <summary>The event, when the caller is an approved member of its squad.</summary>
         private async Task<(SquadEvent? Event, SquadEventResult? Refusal)> ForMemberAsync(Guid eventId, string callerUserId)
         {
@@ -248,7 +342,11 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
             return SquadAccess.CanRead(membership) ? (squadEvent, null) : (null, new(SquadEventOutcome.NotFound));
         }
 
-        /// <summary>The event, when the caller made it or leads its squad.</summary>
+        /// <summary>
+        /// The event, when the caller leads its squad. The calendar is the squad's, so making an
+        /// event gives a member no more say over it than anyone else — it used to let its creator
+        /// change it for everybody.
+        /// </summary>
         private async Task<(SquadEvent? Event, SquadEventResult? Refusal)> ForManagerAsync(Guid eventId, string callerUserId)
         {
             var squadEvent = await _events.GetByIdAsync(eventId);
@@ -257,15 +355,35 @@ namespace HabitTracker.Application.Features.SquadEvents.Commands
             var membership = await _squads.GetMembershipAsync(squadEvent.SquadId, callerUserId);
             if (!SquadAccess.CanRead(membership)) return (null, new(SquadEventOutcome.NotFound));
 
-            // Decided from the stored row: the creator it records, and the caller's role.
-            var mayManage = squadEvent.CreatedByUserId == callerUserId || SquadAccess.CanManage(membership);
-            return mayManage ? (squadEvent, null) : (null, new(SquadEventOutcome.Forbidden));
+            // Decided from the caller's stored role, never from who the event says made it.
+            return SquadAccess.CanManage(membership) ? (squadEvent, null) : (null, new(SquadEventOutcome.Forbidden));
         }
 
         private async Task<string?> ProblemAsync(SquadEventFields fields, Guid squadId)
         {
             var problem = SquadEventRules.Problem(fields.Title, fields.StartUtc, fields.EndUtc, fields.Rule);
             if (problem != null) return problem;
+
+            if (fields.Tasks is { } tasks)
+            {
+                if (tasks.Count > MaxTasks) return $"An event can have at most {MaxTasks} tasks.";
+                if (tasks.Any(t => string.IsNullOrWhiteSpace(t.Title) || t.Title.Trim().Length > MaxTaskTitleLength))
+                {
+                    return $"Every task needs a title of at most {MaxTaskTitleLength} characters.";
+                }
+                if (tasks.Any(t => t.Description?.Trim().Length > MaxTaskDescriptionLength))
+                {
+                    return $"A task's description can be at most {MaxTaskDescriptionLength} characters.";
+                }
+                if (tasks.Any(t => !Enum.IsDefined(t.Priority)))
+                {
+                    return "A task's difficulty must be low, medium or high.";
+                }
+                if (tasks.Any(t => t.EstimatedMinutes is < 1 or > MaxTaskMinutes))
+                {
+                    return $"A task's estimate must be between 1 and {MaxTaskMinutes} minutes.";
+                }
+            }
 
             if (fields.CategoryId is { } categoryId)
             {
