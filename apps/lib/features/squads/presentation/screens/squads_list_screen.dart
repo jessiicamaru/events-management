@@ -7,6 +7,7 @@ import 'package:habit_tracker/core/localization/locale_provider.dart';
 import 'package:habit_tracker/features/squads/presentation/screens/squad_dashboard_screen.dart';
 import 'package:habit_tracker/core/utils/initial_of.dart';
 import 'package:habit_tracker/features/squads/presentation/squad_feedback.dart';
+import 'package:habit_tracker/features/squads/domain/models/pending_squad_request.dart';
 
 class SquadsListScreen extends ConsumerWidget {
   const SquadsListScreen({super.key});
@@ -15,6 +16,7 @@ class SquadsListScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = ShadTheme.of(context);
     final squadsList = ref.watch(squadsListProvider);
+    final pending = ref.watch(pendingSquadRequestsProvider).value ?? const <PendingSquadRequest>[];
     final translations = ref.watch(translationsProvider);
 
     return Scaffold(
@@ -37,19 +39,24 @@ class SquadsListScreen extends ConsumerWidget {
       ),
       body: squadsList.when(
         data: (list) {
-          if (list.isEmpty) {
+          if (list.isEmpty && pending.isEmpty) {
             return SquadEmptyState(
               onCreateSquad: () => _showCreateSquadDialog(context, ref),
               onJoinSquad: () => _showJoinSquadDialog(context, ref),
             );
           }
           return RefreshIndicator(
-            onRefresh: () => ref.read(squadsListProvider.notifier).refresh(),
+            onRefresh: () async {
+              await ref.read(squadsListProvider.notifier).refresh();
+              await ref.read(pendingSquadRequestsProvider.notifier).reload();
+            },
             child: ListView.builder(
               padding: const EdgeInsets.all(16.0),
-              itemCount: list.length,
+              itemCount: list.length + (pending.isEmpty ? 0 : 1),
               itemBuilder: (context, index) {
-                final squad = list[index];
+                // The requests still waiting come first; a request is otherwise invisible.
+                if (pending.isNotEmpty && index == 0) return _PendingRequests(requests: pending);
+                final squad = list[index - (pending.isEmpty ? 0 : 1)];
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 12.0),
                   child: GestureDetector(
@@ -261,6 +268,70 @@ class SquadsListScreen extends ConsumerWidget {
             placeholder: Text(translations.translate('invite_code_placeholder')),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The user's requests to join that no leader has answered, each of which can be withdrawn.
+class _PendingRequests extends ConsumerWidget {
+  const _PendingRequests({required this.requests});
+
+  final List<PendingSquadRequest> requests;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = ShadTheme.of(context);
+    final translations = ref.watch(translationsProvider);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(translations.translate('squad_pending_title'), style: theme.textTheme.large.copyWith(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          for (final request in requests)
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.card,
+                borderRadius: theme.radius,
+                border: Border.all(color: theme.colorScheme.border),
+              ),
+              child: Row(
+                children: [
+                  Icon(LucideIcons.hourglass, size: 18, color: theme.colorScheme.mutedForeground),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(request.squadName, style: theme.textTheme.p.copyWith(fontWeight: FontWeight.w600)),
+                        Text(translations.translate('squad_pending_waiting'), style: theme.textTheme.muted),
+                      ],
+                    ),
+                  ),
+                  ShadButton.outline(
+                    size: ShadButtonSize.sm,
+                    onPressed: () async {
+                      try {
+                        await ref.read(pendingSquadRequestsProvider.notifier).withdraw(request.squadId);
+                        if (context.mounted) {
+                          showSquadDone(context,
+                              translations.translate('squad_pending_withdrawn', params: {'name': request.squadName}));
+                        }
+                      } catch (e) {
+                        if (context.mounted) showSquadError(context, translations, e);
+                      }
+                    },
+                    child: Text(translations.translate('squad_pending_withdraw')),
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

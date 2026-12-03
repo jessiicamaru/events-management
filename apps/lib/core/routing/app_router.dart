@@ -17,6 +17,7 @@ import 'package:habit_tracker/features/assistant/presentation/widgets/assistant_
 import 'package:habit_tracker/core/localization/locale_provider.dart';
 import 'package:habit_tracker/core/utils/app_constants.dart';
 import 'package:habit_tracker/features/squads/presentation/widgets/squad_poke_listener.dart';
+import 'package:habit_tracker/features/squads/presentation/providers/squad_live_updates_provider.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 final GlobalKey<NavigatorState> _shellNavigatorKey = GlobalKey<NavigatorState>();
@@ -113,6 +114,10 @@ class ScaffoldWithNavBar extends ConsumerWidget {
     final theme = ShadTheme.of(context);
     final translations = ref.watch(translationsProvider);
     
+    // Here, not on the squad tab: a change that arrives while the user is on another tab still
+    // reaches the squad screens they come back to.
+    ref.watch(squadLiveUpdatesProvider);
+
     return Scaffold(
       body: SquadPokeListener(child: child),
       // The calendar stacks its own, smaller one above its create-event button instead.

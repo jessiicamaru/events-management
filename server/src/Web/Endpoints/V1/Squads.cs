@@ -19,6 +19,7 @@ namespace HabitTracker.Web.Endpoints.V1
             app.RequireAuthorization();
             app.MapGet("/", GetMySquad);
             app.MapGet("/list", GetMySquads);
+            app.MapGet("/pending", GetMyPendingRequests);
             app.MapPost("/", CreateSquad);
             app.MapPost("/join", JoinSquad);
             app.MapPost("/{id:guid}/approve/{targetUserId}", ApproveMember);
@@ -56,6 +57,15 @@ namespace HabitTracker.Web.Endpoints.V1
             var query = new GetMySquadsQuery { UserId = userId };
             var result = await sender.Send(query);
             return Results.Ok(result);
+        }
+
+        /// <summary>The caller's requests to join that are still waiting; withdrawing one is <c>DELETE {id}/leave</c>.</summary>
+        public async Task<IResult> GetMyPendingRequests(ISender sender, ClaimsPrincipal user)
+        {
+            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (userId == null) return Results.Unauthorized();
+
+            return Results.Ok(await sender.Send(new GetMyPendingRequestsQuery(userId)));
         }
 
         public async Task<IResult> CreateSquad(ISender sender, ClaimsPrincipal user, CreateSquadRequest req)

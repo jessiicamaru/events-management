@@ -1,3 +1,4 @@
+using HabitTracker.Application.Features.Squads.Events;
 using HabitTracker.Domain.Entities;
 using HabitTracker.Domain.Interfaces;
 using MediatR;
@@ -15,10 +16,12 @@ namespace HabitTracker.Application.Features.Squads.Commands
     public class JoinSquadCommandHandler : IRequestHandler<JoinSquadCommand, bool>
     {
         private readonly ISquadRepository _repository;
+        private readonly IPublisher _publisher;
 
-        public JoinSquadCommandHandler(ISquadRepository repository)
+        public JoinSquadCommandHandler(ISquadRepository repository, IPublisher publisher)
         {
             _repository = repository;
+            _publisher = publisher;
         }
 
         public async Task<bool> Handle(JoinSquadCommand request, CancellationToken cancellationToken)
@@ -40,6 +43,8 @@ namespace HabitTracker.Application.Features.Squads.Commands
 
             bool isApproved = !squad.RequireApproval;
             await _repository.AddMemberAsync(request.SquadId, request.UserId, SquadMember.MemberRole, isApproved);
+            // A new member, or a request for the leader to answer.
+            await _publisher.Publish(new SquadChangedEvent(request.SquadId), cancellationToken);
 
             return isApproved;
         }

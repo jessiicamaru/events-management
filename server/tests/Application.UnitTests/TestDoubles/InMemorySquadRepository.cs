@@ -59,6 +59,9 @@ namespace HabitTracker.Application.Tests.TestDoubles
         public Task<List<SquadMember>> GetPendingMembersAsync(Guid squadId) =>
             Task.FromResult(Members.Where(m => m.SquadId == squadId && !m.IsApproved).ToList());
 
+        public Task<List<SquadMember>> GetPendingRequestsOfUserAsync(string userId) =>
+            Task.FromResult(Members.Where(m => m.UserId == userId && !m.IsApproved).OrderBy(m => m.JoinedAt).ToList());
+
         public Task<Squad> CreateSquadAsync(Squad squad, string adminUserId)
         {
             Squads.Add(squad);

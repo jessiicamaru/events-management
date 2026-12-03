@@ -60,6 +60,7 @@ namespace HabitTracker.Application.Features.Squads.Commands
 
             await _repository.RemoveMemberAsync(request.SquadId, request.UserId);
             await _publisher.Publish(new SquadMembersRemovedEvent(request.SquadId, new[] { request.UserId }), cancellationToken);
+            await _publisher.Publish(new SquadChangedEvent(request.SquadId), cancellationToken);
             // The new leader may now edit the calendar, and their app should show it.
             if (leaderChanged) await _publisher.Publish(new SquadCalendarUpdatedEvent(request.SquadId), cancellationToken);
         }

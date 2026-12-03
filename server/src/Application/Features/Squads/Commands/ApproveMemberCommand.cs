@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using HabitTracker.Application.Common;
+using HabitTracker.Application.Features.Squads.Events;
 using HabitTracker.Domain.Entities;
 using HabitTracker.Domain.Interfaces;
 using MediatR;
@@ -19,11 +20,13 @@ namespace HabitTracker.Application.Features.Squads.Commands
     {
         private readonly ISquadRepository _repository;
         private readonly TimeProvider _clock;
+        private readonly IPublisher _publisher;
 
-        public ApproveMemberCommandHandler(ISquadRepository repository, TimeProvider clock)
+        public ApproveMemberCommandHandler(ISquadRepository repository, TimeProvider clock, IPublisher publisher)
         {
             _repository = repository;
             _clock = clock;
+            _publisher = publisher;
         }
 
         public async Task Handle(ApproveMemberCommand request, CancellationToken cancellationToken)
@@ -49,6 +52,8 @@ namespace HabitTracker.Application.Features.Squads.Commands
             // waited is not one they can check in to (SquadEventRules.CheckInWindow).
             targetMembership.JoinedAt = _clock.GetUtcNow().UtcDateTime;
             await _repository.UpdateMemberAsync(targetMembership);
+            // The newcomer's app included: it used to learn of the approval only on a restart.
+            await _publisher.Publish(new SquadChangedEvent(request.SquadId), cancellationToken);
         }
     }
 }

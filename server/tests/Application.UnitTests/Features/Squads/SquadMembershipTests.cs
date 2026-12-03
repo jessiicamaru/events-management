@@ -233,11 +233,106 @@ namespace HabitTracker.Application.Tests.Features.Squads
             _squads.AddMember(_squad, "leader", SquadMember.LeaderRole);
             var request = _squads.AddMember(_squad, "minh", approved: false, joinedAt: Day(9, 1));
 
-            await new ApproveMemberCommandHandler(_squads, _clock).Handle(
+            await new ApproveMemberCommandHandler(_squads, _clock, _publisher.Object).Handle(
                 new ApproveMemberCommand { SquadId = _squad.Id, TargetUserId = "minh", ActionByUserId = "leader" }, CancellationToken.None);
 
             request.IsApproved.Should().BeTrue();
             request.JoinedAt.Should().Be(_clock.UtcNow, "sessions held while they waited are not theirs to check in to");
+        }
+
+        // ── Telling the apps ─────────────────────────────────────────────────────────────
+
+        public static IEnumerable<object[]> ChangesMembersSee() => new[]
+        {
+            new object[] { "someone joins", (Func<SquadMembershipTests, Task>)(t => t.Join("an")) },
+            new object[] { "someone asks to join", (Func<SquadMembershipTests, Task>)(t => { t._squad.RequireApproval = true; return t.Join("an"); }) },
+            new object[] { "a request is approved", (Func<SquadMembershipTests, Task>)(t => t.Approve("new")) },
+            new object[] { "a member is removed", (Func<SquadMembershipTests, Task>)(t => t.Kick("minh")) },
+            new object[] { "a member leaves", (Func<SquadMembershipTests, Task>)(t => t.Leave("minh")) },
+            new object[] { "a request is withdrawn", (Func<SquadMembershipTests, Task>)(t => t.Leave("new")) },
+            new object[] { "the leader changes", (Func<SquadMembershipTests, Task>)(t => t.HandOver("minh")) },
+            new object[] { "the settings change", (Func<SquadMembershipTests, Task>)(t => t.Rename("Chạy tối")) },
+            new object[] { "a member changes their own settings", (Func<SquadMembershipTests, Task>)(t => t.Mute("minh")) },
+            new object[] { "a nickname changes", (Func<SquadMembershipTests, Task>)(t => t.Nickname("minh", "Minh béo")) },
+        };
+
+        [Theory]
+        [MemberData(nameof(ChangesMembersSee))]
+        public async Task EveryChangeMembersSee_ShouldBeAnnounced_SoTheirAppsReload(string change, Func<SquadMembershipTests, Task> act)
+        {
+            _squads.AddMember(_squad, "leader", SquadMember.LeaderRole);
+            _squads.AddMember(_squad, "minh");
+            _squads.AddMember(_squad, "new", approved: false);
+
+            await act(this);
+
+            _published.OfType<SquadChangedEvent>().Should().ContainSingle(change + " left other screens stale")
+                .Which.SquadId.Should().Be(_squad.Id);
+        }
+
+        private Task Join(string userId) => new JoinSquadCommandHandler(_squads, _publisher.Object)
+            .Handle(new JoinSquadCommand { SquadId = _squad.Id, UserId = userId }, CancellationToken.None);
+
+        private Task Approve(string userId) => new ApproveMemberCommandHandler(_squads, _clock, _publisher.Object)
+            .Handle(new ApproveMemberCommand { SquadId = _squad.Id, TargetUserId = userId, ActionByUserId = "leader" }, CancellationToken.None);
+
+        private Task Kick(string userId) => new RejectMemberCommandHandler(_squads, _publisher.Object)
+            .Handle(new RejectMemberCommand { SquadId = _squad.Id, TargetUserId = userId, ActionByUserId = "leader" }, CancellationToken.None);
+
+        private Task HandOver(string userId) => new ChangeLeaderCommandHandler(_squads, _publisher.Object)
+            .Handle(new ChangeLeaderCommand { SquadId = _squad.Id, TargetUserId = userId, ActionByUserId = "leader" }, CancellationToken.None);
+
+        private Task Rename(string name) => new UpdateSquadSettingsCommandHandler(_squads, _publisher.Object)
+            .Handle(new UpdateSquadSettingsCommand { SquadId = _squad.Id, ActionByUserId = "leader", Name = name, MaxMembers = 5 }, CancellationToken.None);
+
+        private Task Mute(string userId) => new UpdateMemberSettingsCommandHandler(_squads, _publisher.Object)
+            .Handle(new UpdateMemberSettingsCommand { SquadId = _squad.Id, UserId = userId, IsMuted = true, XpContributionEnabled = true }, CancellationToken.None);
+
+        private Task Nickname(string userId, string nickname) => new ChangeMemberNicknameCommandHandler(_squads, _publisher.Object)
+            .Handle(new ChangeMemberNicknameCommand { SquadId = _squad.Id, TargetUserId = userId, ActionByUserId = "leader", NewNickname = nickname }, CancellationToken.None);
+
+        [Fact]
+        public async Task ARefusedChange_ShouldAnnounceNothing()
+        {
+            _squads.AddMember(_squad, "leader", SquadMember.LeaderRole);
+            _squads.AddMember(_squad, "minh");
+
+            await ((Func<Task>)(() => Rename(""))).Should().ThrowAsync<Exception>();
+
+            _published.Should().BeEmpty();
+        }
+
+        [Fact]
+        public async Task OwnSettings_ShouldHoldANicknameToTheSameLimit()
+        {
+            _squads.AddMember(_squad, "leader", SquadMember.LeaderRole);
+            var minh = _squads.AddMember(_squad, "minh");
+
+            var act = () => new UpdateMemberSettingsCommandHandler(_squads, _publisher.Object).Handle(new UpdateMemberSettingsCommand
+            {
+                SquadId = _squad.Id, UserId = "minh", Nickname = new string('x', SquadMember.MaxNicknameLength + 1),
+            }, CancellationToken.None);
+
+            await act.Should().ThrowAsync<Exception>().WithMessage("*at most 30*");
+            minh.Nickname.Should().BeNull();
+        }
+
+        // ── Waiting to join ──────────────────────────────────────────────────────────────
+
+        [Fact]
+        public async Task ARequester_ShouldSeeTheRequestsStillWaiting_AndOnlyThose()
+        {
+            var other = _squads.AddSquad("Bơi");
+            _squads.AddMember(_squad, "minh", approved: false, joinedAt: Day(9, 2));
+            _squads.AddMember(other, "minh", approved: false, joinedAt: Day(9, 1));
+            _squads.AddMember(_squads.AddSquad("Đọc sách"), "minh");
+            _squads.AddMember(_squad, "lan", approved: false);
+
+            var pending = await new GetMyPendingRequestsQueryHandler(_squads)
+                .Handle(new GetMyPendingRequestsQuery("minh"), CancellationToken.None);
+
+            pending.Select(p => p.SquadName).Should().Equal("Bơi", "Chạy sáng");
+            pending[1].RequestedAt.Should().Be(Day(9, 2));
         }
 
         // ── Names ────────────────────────────────────────────────────────────────────────
@@ -261,7 +356,7 @@ namespace HabitTracker.Application.Tests.Features.Squads
                 new CreateSquadCommand { Name = "  Chạy sáng  ", MaxMembers = 5, AdminUserId = "leader" }, CancellationToken.None);
             created.Name.Should().Be("Chạy sáng");
 
-            var act = () => new UpdateSquadSettingsCommandHandler(_squads).Handle(new UpdateSquadSettingsCommand
+            var act = () => new UpdateSquadSettingsCommandHandler(_squads, _publisher.Object).Handle(new UpdateSquadSettingsCommand
             {
                 SquadId = created.Id, ActionByUserId = "leader", Name = new string('x', Squad.MaxNameLength + 1), MaxMembers = 5,
             }, CancellationToken.None);
@@ -275,7 +370,7 @@ namespace HabitTracker.Application.Tests.Features.Squads
             _squads.AddMember(_squad, "leader", SquadMember.LeaderRole);
             var minh = _squads.AddMember(_squad, "minh");
 
-            var act = () => new ChangeMemberNicknameCommandHandler(_squads).Handle(new ChangeMemberNicknameCommand
+            var act = () => new ChangeMemberNicknameCommandHandler(_squads, _publisher.Object).Handle(new ChangeMemberNicknameCommand
             {
                 SquadId = _squad.Id, TargetUserId = "minh", ActionByUserId = "leader",
                 NewNickname = new string('x', SquadMember.MaxNicknameLength + 1),

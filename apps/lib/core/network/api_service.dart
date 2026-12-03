@@ -16,6 +16,7 @@ import 'package:habit_tracker/features/squads/domain/models/squad_model.dart';
 import 'package:habit_tracker/features/profile/domain/models/user_profile_model.dart';
 
 import 'package:habit_tracker/features/auth/presentation/providers/auth_provider.dart';
+import 'package:habit_tracker/features/squads/domain/models/pending_squad_request.dart';
 
 final apiServiceProvider = Provider((ref) {
   final dio = DioClient().dio;
@@ -214,6 +215,14 @@ class ApiService {
     return (response.data as List)
         .map((json) => MySquadSummaryModel.fromJson(json))
         .toList();
+  }
+
+  /// The caller's requests to join that no leader has answered yet.
+  Future<List<PendingSquadRequest>> fetchMyPendingRequests() async {
+    final response = await _dio.get('/squads/pending');
+    return [
+      for (final json in (response.data as List).cast<Map<String, dynamic>>()) PendingSquadRequest.fromJson(json),
+    ];
   }
 
   Future<SquadModel?> fetchSquadDetails(String squadId) async {

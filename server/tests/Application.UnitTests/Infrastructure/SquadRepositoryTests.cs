@@ -10,8 +10,11 @@ using Xunit;
 
 namespace HabitTracker.Application.Tests.Infrastructure
 {
-    /// <summary>The squad XP ledger's rows: one per squad, member and source, found again for an undo.</summary>
-    public class SquadXpGrantRepositoryTests
+    /// <summary>
+    /// The squad XP ledger's rows — one per squad, member and source, found again for an undo — and
+    /// the pending requests a user has.
+    /// </summary>
+    public class SquadRepositoryTests
     {
         private readonly ApplicationDbContext _context = new(
             new DbContextOptionsBuilder<ApplicationDbContext>()
@@ -22,13 +25,32 @@ namespace HabitTracker.Application.Tests.Infrastructure
         private readonly Guid _squad = Guid.NewGuid();
         private readonly Guid _otherSquad = Guid.NewGuid();
 
-        public SquadXpGrantRepositoryTests()
+        public SquadRepositoryTests()
         {
             _repository = new SquadRepository(_context);
         }
 
         private Task Grant(Guid squadId, string userId, string source, int xp) =>
             _repository.AddXpGrantAsync(new SquadXpGrant { SquadId = squadId, UserId = userId, Source = source, Xp = xp });
+
+        [Fact]
+        public async Task PendingRequests_ShouldBeTheUsersUnansweredOnes_WithTheirSquads_OldestFirst()
+        {
+            var swim = new Squad { Name = "Bơi" };
+            var run = new Squad { Name = "Chạy" };
+            var read = new Squad { Name = "Đọc" };
+            _context.Squads.AddRange(swim, run, read);
+            _context.SquadMembers.AddRange(
+                new SquadMember { Squad = run, UserId = "minh", IsApproved = false, JoinedAt = new DateTime(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc) },
+                new SquadMember { Squad = swim, UserId = "minh", IsApproved = false, JoinedAt = new DateTime(2026, 9, 1, 0, 0, 0, DateTimeKind.Utc) },
+                new SquadMember { Squad = read, UserId = "minh", IsApproved = true },
+                new SquadMember { Squad = run, UserId = "lan", IsApproved = false });
+            await _context.SaveChangesAsync();
+
+            var pending = await _repository.GetPendingRequestsOfUserAsync("minh");
+
+            pending.Select(m => m.Squad!.Name).Should().Equal("Bơi", "Chạy");
+        }
 
         [Fact]
         public async Task ASecondGrantFromTheSameSource_ShouldAddToTheRow_NotMakeAnother()
