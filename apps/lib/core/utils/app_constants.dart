@@ -160,6 +160,17 @@ class AppConstants {
   /// would fail every turn.
   static const int assistantReceiveTimeoutSeconds = 120;
 
+  // ── Squad calendars ──
+
+  /// The widest range `GET /squad-events` answers (`SquadEventRules.MaxRangeDays`).
+  static const int squadSessionsMaxRangeDays = 62;
+
+  /// How far ahead the squad screen lists its calendar.
+  static const int squadUpcomingDays = 7;
+
+  /// The server's push when a squad's calendar changes (`SquadCalendarUpdatedEventHandler.MethodName`).
+  static const String squadCalendarUpdatedEvent = 'SquadCalendarUpdated';
+
   /// Longest message the server accepts (`SendAssistantMessageCommandHandler.MaxTextLength`).
   static const int assistantMaxMessageLength = 2000;
 

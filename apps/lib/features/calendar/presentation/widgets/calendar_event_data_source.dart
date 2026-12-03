@@ -6,7 +6,12 @@ import 'package:habit_tracker/features/calendar/domain/event_occurrence.dart';
 import 'package:habit_tracker/features/calendar/domain/models/event_model.dart';
 import 'package:habit_tracker/core/localization/locale_provider.dart';
 import 'package:habit_tracker/core/utils/app_constants.dart';
+import 'package:habit_tracker/features/squad_calendar/domain/squad_session.dart';
+import 'package:habit_tracker/features/squad_calendar/presentation/squad_calendar_style.dart';
 
+/// The calendar's appointments: the user's own events ([EventModel]) and the sessions of
+/// their squads' calendars ([SquadSession]). A squad session comes already expanded from the
+/// server, so it carries no repeat rule here.
 class EventDataSource extends CalendarDataSource {
   final List<HabitModel> habits;
   final ShadThemeData theme;
@@ -14,7 +19,7 @@ class EventDataSource extends CalendarDataSource {
   final AppTranslations translations;
 
   EventDataSource(
-    List<EventModel> source, 
+    List<Object> source, 
     this.habits, 
     this.theme, 
     this.currentUserId,
@@ -22,7 +27,7 @@ class EventDataSource extends CalendarDataSource {
   ) {
     appointments = source;
 
-    for (final event in source) {
+    for (final event in source.whereType<EventModel>()) {
       final parentId = event.parentEventId;
       final day = event.exceptionDate;
       if (parentId == null || day == null) continue;
@@ -41,17 +46,28 @@ class EventDataSource extends CalendarDataSource {
   final Map<String, List<DateTime>> _splitOffDays = {};
 
   @override
-  DateTime getStartTime(int index) => (appointments![index] as EventModel).startTime.toLocal();
+  DateTime getStartTime(int index) => switch (appointments![index]) {
+        SquadSession s => s.startTime.toLocal(),
+        final e => (e as EventModel).startTime.toLocal(),
+      };
 
   @override
-  DateTime getEndTime(int index) => (appointments![index] as EventModel).endTime.toLocal();
+  DateTime getEndTime(int index) => switch (appointments![index]) {
+        SquadSession s => s.endTime.toLocal(),
+        final e => (e as EventModel).endTime.toLocal(),
+      };
 
   @override
-  String getSubject(int index) => (appointments![index] as EventModel).title;
+  String getSubject(int index) => switch (appointments![index]) {
+        SquadSession s => s.title,
+        final e => (e as EventModel).title,
+      };
 
   @override
   Color getColor(int index) {
-    final event = appointments![index] as EventModel;
+    final appointment = appointments![index];
+    if (appointment is SquadSession) return SquadCalendarStyle.colorOf(appointment.squadId);
+    final event = appointment as EventModel;
     final isPersonal = event.userId == currentUserId;
     
     // Dim the color slightly for squad events to distinguish them
@@ -73,15 +89,24 @@ class EventDataSource extends CalendarDataSource {
         : theme.colorScheme.primary.withValues(alpha: 0.6);
   }
 
+  /// A squad session's id names its day: every day of a series shares the event's id.
   @override
-  Object? getId(int index) => (appointments![index] as EventModel).id;
+  Object? getId(int index) => switch (appointments![index]) {
+        SquadSession s => s.key,
+        final e => (e as EventModel).id,
+      };
 
   @override
-  String? getRecurrenceRule(int index) => (appointments![index] as EventModel).recurrenceRule;
+  String? getRecurrenceRule(int index) => switch (appointments![index]) {
+        SquadSession _ => null,
+        final e => (e as EventModel).recurrenceRule,
+      };
 
   @override
   List<DateTime>? getRecurrenceExceptionDates(int index) {
-    final event = appointments![index] as EventModel;
+    final appointment = appointments![index];
+    if (appointment is SquadSession) return null;
+    final event = appointment as EventModel;
     final exceptions = <DateTime>[...?_splitOffDays[event.id]];
 
     final stored = event.recurrenceExceptionDates;
@@ -97,6 +122,8 @@ class EventDataSource extends CalendarDataSource {
 
   @override
   Object? convertAppointmentToObject(Object? customData, Appointment appointment) {
+    // Not moved by dragging: a squad session keeps its time until someone edits the event.
+    if (customData is SquadSession) return customData;
     if (customData is EventModel) {
       final day = customData.copyWith(
         startTime: appointment.startTime.toUtc(),
