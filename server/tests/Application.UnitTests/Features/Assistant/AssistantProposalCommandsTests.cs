@@ -58,7 +58,7 @@ namespace HabitTracker.Application.Tests.Features.Assistant
         }
 
         private ApplyAssistantProposalCommandHandler Apply =>
-            new(_repository, _sender.Object, new PassThroughUnitOfWork(), _clock);
+            new(_repository, _events.Object, _sender.Object, new PassThroughUnitOfWork(), _clock);
 
         private UndoAssistantProposalCommandHandler Undo =>
             new(_repository, _events.Object, _sender.Object, new PassThroughUnitOfWork(), _clock);
@@ -149,7 +149,7 @@ namespace HabitTracker.Application.Tests.Features.Assistant
             var unitOfWork = new RecordingUnitOfWork();
             var proposal = Propose();
 
-            await new ApplyAssistantProposalCommandHandler(_repository, _sender.Object, unitOfWork, _clock)
+            await new ApplyAssistantProposalCommandHandler(_repository, _events.Object, _sender.Object, unitOfWork, _clock)
                 .Handle(new ApplyAssistantProposalCommand(UserId, proposal.Id), CancellationToken.None);
 
             unitOfWork.RolledBack.Should().BeTrue();

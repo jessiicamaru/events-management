@@ -24,6 +24,7 @@ public static class DependencyInjection
         services.AddScoped<Features.Assistant.Harness.IAssistantTool, Features.Assistant.Tools.GetStatsTool>();
         services.AddScoped<Features.Assistant.Harness.IAssistantTool, Features.Assistant.Tools.GetHabitStatsTool>();
         services.AddScoped<Features.Assistant.Harness.IAssistantTool, Features.Assistant.Tools.ProposeScheduleTool>();
+        services.AddScoped<Features.Assistant.Harness.IAssistantTool, Features.Assistant.Tools.ProposeChangeTool>();
         return services;
     }
 }

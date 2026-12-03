@@ -176,7 +176,7 @@ class _ChatViewState extends ConsumerState<_ChatView> {
       key: ValueKey(proposal.id),
       proposal: proposal,
       busy: busyProposals.contains(proposal.id),
-      onAdd: () => chat.applyProposal(proposal.id),
+      onApply: () => chat.applyProposal(proposal.id),
       onDismiss: () => chat.dismissProposal(proposal.id),
       onUndo: () => chat.undoProposal(proposal.id),
     );

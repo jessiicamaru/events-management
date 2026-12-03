@@ -1,3 +1,5 @@
+using System.Globalization;
+using HabitTracker.Application.Common;
 using HabitTracker.Application.Features.Assistant.Scheduling;
 using HabitTracker.Domain.Entities;
 using HabitTracker.Domain.Interfaces;
@@ -29,11 +31,15 @@ namespace HabitTracker.Application.Features.Assistant.Queries
 
     /// <summary>A proposal as the app's card shows it.</summary>
     /// <param name="Status"><see cref="AssistantProposalStatus"/>.</param>
-    /// <param name="Start">"HH:mm", local.</param>
+    /// <param name="Start">"HH:mm", local. For a move, the new time; for a delete, the session's.</param>
     /// <param name="End">"HH:mm", local.</param>
-    /// <param name="Days">1 = Monday … 7 = Sunday.</param>
-    /// <param name="FirstDate">"yyyy-MM-dd".</param>
-    /// <param name="HabitName">The existing habit it joins; null when adding creates a new one.</param>
+    /// <param name="Days">1 = Monday … 7 = Sunday. Empty for a move or delete: those are one session.</param>
+    /// <param name="FirstDate">"yyyy-MM-dd": the first day of a create, the new day of a move, the day of a delete.</param>
+    /// <param name="HabitName">The habit it belongs to; for a create, null when adding makes a new one.</param>
+    /// <param name="Kind"><see cref="AssistantProposalKind"/>.</param>
+    /// <param name="FromDate">For a move, the session's day before it, "yyyy-MM-dd".</param>
+    /// <param name="FromStart">For a move, "HH:mm", local.</param>
+    /// <param name="FromEnd">For a move, "HH:mm", local.</param>
     public sealed record AssistantProposalDto(
         Guid Id,
         string Status,
@@ -43,15 +49,44 @@ namespace HabitTracker.Application.Features.Assistant.Queries
         IReadOnlyList<int> Days,
         string FirstDate,
         IReadOnlyList<ScheduleConflict> Conflicts,
-        string? HabitName)
+        string? HabitName,
+        string Kind = AssistantProposalKind.Create,
+        string? FromDate = null,
+        string? FromStart = null,
+        string? FromEnd = null)
     {
         public static AssistantProposalDto From(AssistantProposal proposal)
         {
-            var plan = ScheduleProposal.FromJson(proposal.PayloadJson);
+            if (proposal.Kind == AssistantProposalKind.Create)
+            {
+                var plan = ScheduleProposal.FromJson(proposal.PayloadJson);
+                return new AssistantProposalDto(
+                    proposal.Id, proposal.Status, plan.Title, plan.StartLocal, plan.EndLocal,
+                    plan.Days, plan.FirstDate, plan.Conflicts, plan.HabitName);
+            }
+
+            var change = SessionChange.FromJson(proposal.PayloadJson);
+            var offset = StreakCalculator.DefaultDayBoundaryOffset;
+            var from = Local(change.FromStartUtc, offset);
+            var fromEnd = Local(change.FromEndUtc, offset);
+            var isMove = proposal.Kind == AssistantProposalKind.Move && change.ToStartUtc != null;
+            var start = isMove ? Local(change.ToStartUtc!.Value, offset) : from;
+            var end = isMove ? Local(change.ToEndUtc!.Value, offset) : fromEnd;
+
             return new AssistantProposalDto(
-                proposal.Id, proposal.Status, plan.Title, plan.StartLocal, plan.EndLocal,
-                plan.Days, plan.FirstDate, plan.Conflicts, plan.HabitName);
+                proposal.Id, proposal.Status, change.Title, Time(start), Time(end),
+                Array.Empty<int>(), Day(start), change.Conflicts, change.HabitName,
+                proposal.Kind,
+                FromDate: isMove ? Day(from) : null,
+                FromStart: isMove ? Time(from) : null,
+                FromEnd: isMove ? Time(fromEnd) : null);
         }
+
+        private static DateTime Local(DateTime utc, TimeSpan offset) => RecurrenceExceptions.ToUtc(utc) + offset;
+
+        private static string Time(DateTime local) => local.ToString("HH:mm", CultureInfo.InvariantCulture);
+
+        private static string Day(DateTime local) => local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
     public sealed record AssistantConversationDto(Guid Id, DateTime CreatedAt, DateTime UpdatedAt);

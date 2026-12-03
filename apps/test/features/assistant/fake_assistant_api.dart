@@ -40,6 +40,9 @@ class FakeAssistantApi implements ApiService {
   /// Thrown by the next proposal action instead of answering.
   AssistantFailure? failNextProposalAction;
 
+  /// Proposals handed out by [reply], so an action answers with the same card in its new state.
+  final Map<String, AssistantProposal> _proposals = {};
+
   Future<AssistantProposal> _act(String action, String id, AssistantProposalStatus next) async {
     proposalActions.add('$action:$id');
     final failure = failNextProposalAction;
@@ -47,7 +50,22 @@ class FakeAssistantApi implements ApiService {
       failNextProposalAction = null;
       throw AssistantException(failure);
     }
-    return proposal(id: id, status: next);
+    final known = _proposals[id] ?? proposal(id: id);
+    return _proposals[id] = AssistantProposal(
+      id: known.id,
+      status: next,
+      kind: known.kind,
+      title: known.title,
+      start: known.start,
+      end: known.end,
+      days: known.days,
+      firstDate: known.firstDate,
+      conflicts: known.conflicts,
+      habitName: known.habitName,
+      fromDate: known.fromDate,
+      fromStart: known.fromStart,
+      fromEnd: known.fromEnd,
+    );
   }
 
   @override
@@ -81,12 +99,43 @@ class FakeAssistantApi implements ApiService {
         conflicts: conflicts,
       );
 
+  /// Tomorrow's 18:00 run moved to 19:00, as the server proposes it.
+  static AssistantProposal move({String id = 'm1'}) => AssistantProposal(
+        id: id,
+        status: AssistantProposalStatus.pending,
+        kind: AssistantProposalKind.move,
+        title: 'Chạy bộ',
+        start: '19:00',
+        end: '19:45',
+        days: const [],
+        firstDate: DateTime(2026, 9, 29),
+        habitName: 'Chạy bộ',
+        fromDate: DateTime(2026, 9, 29),
+        fromStart: '18:00',
+        fromEnd: '18:45',
+      );
+
+  /// Wednesday's gym session deleted, as the server proposes it.
+  static AssistantProposal delete({String id = 'd1'}) => AssistantProposal(
+        id: id,
+        status: AssistantProposalStatus.pending,
+        kind: AssistantProposalKind.delete,
+        title: 'Gym',
+        start: '18:00',
+        end: '19:00',
+        days: const [],
+        firstDate: DateTime(2026, 9, 30),
+      );
+
   void reply(
     String text, {
     List<String> tools = const [],
     String status = 'Completed',
     List<AssistantProposal> proposals = const [],
   }) {
+    for (final p in proposals) {
+      _proposals[p.id] = p;
+    }
     final reply = AssistantReply(status: status, reply: text, toolsUsed: tools, proposals: proposals);
     final waiting = _waiting;
     if (waiting == null) {

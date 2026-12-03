@@ -84,6 +84,7 @@ namespace HabitTracker.Application.Tests.Web
         [InlineData(ProposalActionOutcome.AlreadyResolved, typeof(Conflict<AssistantProposalDto>))]
         [InlineData(ProposalActionOutcome.HasActivity, typeof(ProblemHttpResult))]
         [InlineData(ProposalActionOutcome.Refused, typeof(ProblemHttpResult))]
+        [InlineData(ProposalActionOutcome.Stale, typeof(ProblemHttpResult))]
         public async Task ApplyProposal_ShouldAnswerEachOutcomeWithItsOwnResult(ProposalActionOutcome outcome, Type expected)
         {
             var sender = new Mock<ISender>();
@@ -99,6 +100,24 @@ namespace HabitTracker.Application.Tests.Web
 
             response.Result.Should().BeOfType(expected);
             sent.Should().Be(new ApplyAssistantProposalCommand("user-1", id), "the proposal is applied as the user in the token");
+        }
+
+        /// <summary>The app tells the two 409 problems apart by their title.</summary>
+        [Theory]
+        [InlineData(ProposalActionOutcome.HasActivity, StatusCodes.Status409Conflict)]
+        [InlineData(ProposalActionOutcome.Stale, StatusCodes.Status409Conflict)]
+        [InlineData(ProposalActionOutcome.Refused, StatusCodes.Status422UnprocessableEntity)]
+        public async Task UndoProposal_ShouldNameEachRefusalInItsTitle(ProposalActionOutcome outcome, int code)
+        {
+            var sender = new Mock<ISender>();
+            sender.Setup(s => s.Send(It.IsAny<UndoAssistantProposalCommand>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new ProposalActionResult(outcome));
+
+            var response = await new Assistant().UndoProposal(Guid.NewGuid(), sender.Object, SignedIn("user-1"));
+
+            var problem = response.Result.Should().BeOfType<ProblemHttpResult>().Subject;
+            problem.StatusCode.Should().Be(code);
+            problem.ProblemDetails.Title.Should().Be(outcome.ToString());
         }
 
         [Theory]

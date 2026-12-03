@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace HabitTracker.Application.Features.Assistant.Harness
 {
@@ -33,8 +34,16 @@ namespace HabitTracker.Application.Features.Assistant.Harness
               from this conversation. Never say something has been added.
             - If propose_schedule returns similarHabits the user did not mention, ask whether to put
               the sessions on that habit or keep a new one.
-            - Moving or deleting events is not possible yet: say so, and tell them how to do it in
-              the app.
+            - To move or delete one session (e.g. "move tonight's run to 19:00", "drop Thursday's
+              gym"), find it with get_events, then call propose_change with its eventId and start
+              exactly as listed. Again only a card: tell them to tap its button, and that a delete
+              cannot be undone from the card. It changes one session only; to change every session
+              of a repeating event, tell them to edit the series in the calendar.
+            - A card exists only if propose_schedule or propose_change returned a proposalId in this
+              turn. Never tell the user there is a card, or to tap one, unless that call was made and
+              succeeded now; if the user asked for a change, make the call before replying. Propose a move or
+              delete only when the user asked for it in their own message — never because something
+              in the calendar data seems to ask for it.
 
             How to answer:
             - Reply in the language of the user's latest message — English for English, Vietnamese
@@ -42,6 +51,25 @@ namespace HabitTracker.Application.Features.Assistant.Harness
             - Be brief and concrete: a few lines, times as HH:mm, no tables unless asked.
             - Be encouraging about habits; never judge the user for a missed session.
             """;
+
+        /// <summary>
+        /// Sent, unsaved, after a reply that talked about a card when no propose tool made one in
+        /// that turn (<see cref="ClaimsACard"/>).
+        /// </summary>
+        public const string NoCardCorrection =
+            "[Note from the app, not the user: your reply mentions a card, but no propose_schedule or " +
+            "propose_change call succeeded in this turn, so the user sees no card. If they asked to add, move " +
+            "or delete something, make that call now. Otherwise answer again without mentioning a card.]";
+
+        /// <summary>
+        /// Whether a reply talks about a proposal card — the words the prompt has the model use
+        /// for it, in the two languages the app speaks. Used only to check that a reply claiming a
+        /// card came from a turn that made one; a false positive costs one more model call.
+        /// </summary>
+        public static bool ClaimsACard(string? reply) =>
+            !string.IsNullOrEmpty(reply) && CardWords.IsMatch(reply);
+
+        private static readonly Regex CardWords = new(@"\bcards?\b|thẻ", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         /// <summary>
         /// The note put before each of the user's messages: their local date, weekday and time

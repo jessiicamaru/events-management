@@ -61,8 +61,8 @@ namespace HabitTracker.Application.Features.Assistant.Harness
     /// </list>
     /// <para>
     /// No tool writes to the calendar. A tool may record a proposal
-    /// (<see cref="AssistantProposal"/>); the turn returns it, the app shows it with an
-    /// "Add to calendar" button, and only the user's tap applies it.
+    /// (<see cref="AssistantProposal"/>) — a new session, or moving or deleting one; the turn
+    /// returns it, the app shows it as a card with a button, and only the user's tap applies it.
     /// </para>
     /// </remarks>
     public class AssistantHarness
@@ -125,13 +125,20 @@ namespace HabitTracker.Application.Features.Assistant.Harness
             var toolsUsed = new List<string>();
             var callIds = new HashSet<string>();
 
+            // Sent once, and never stored, when a reply tells the user about a card that was not
+            // made: the discarded reply and a note saying so. See AssistantPrompt.ClaimsACard.
+            IReadOnlyList<ModelMessage>? correction = null;
+            var corrected = false;
+
             while (true)
             {
                 ModelResponse response;
                 try
                 {
+                    var messages = ToModelMessages(history, offset);
+                    if (correction != null) messages.AddRange(correction);
                     response = await _model.CompleteAsync(
-                        new ModelRequest(AssistantPrompt.System, definitions, ToModelMessages(history, offset)),
+                        new ModelRequest(AssistantPrompt.System, definitions, messages),
                         cancellationToken);
                 }
                 catch (LanguageModelException)
@@ -152,6 +159,23 @@ namespace HabitTracker.Application.Features.Assistant.Harness
 
                 if (response.StopReason != ModelStopReason.ToolUse || calls.Count == 0)
                 {
+                    if (!corrected
+                        && response.StopReason == ModelStopReason.EndTurn
+                        && AssistantPrompt.ClaimsACard(response.Message.Content)
+                        && (await ProposalsFromAsync(conversationId, callIds)).Count == 0)
+                    {
+                        // The model said "I made a card, tap it" without calling a propose tool, so
+                        // the user would look for a card that is not there. That reply is dropped,
+                        // unsaved, and the model is asked once more, knowing why.
+                        corrected = true;
+                        correction = new[]
+                        {
+                            new ModelMessage(ModelRole.Assistant, response.Message.Content, ProviderData: response.Message.ProviderData),
+                            new ModelMessage(ModelRole.User, AssistantPrompt.NoCardCorrection),
+                        };
+                        continue;
+                    }
+
                     await _repository.AppendMessagesAsync(conversationId, new[] { assistantMessage });
                     return new(StatusFor(response.StopReason), response.Message.Content, toolsUsed,
                         await ProposalsFromAsync(conversationId, callIds));
@@ -189,6 +213,8 @@ namespace HabitTracker.Application.Features.Assistant.Harness
                 await _repository.AppendMessagesAsync(conversationId, results.Prepend(assistantMessage).ToList());
                 history.Add(assistantMessage);
                 history.AddRange(results);
+                // The correction was for the reply before these calls; they are its answer.
+                correction = null;
             }
         }
 
