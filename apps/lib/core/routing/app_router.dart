@@ -16,6 +16,7 @@ import 'package:habit_tracker/features/assistant/presentation/screens/assistant_
 import 'package:habit_tracker/features/assistant/presentation/widgets/assistant_fab.dart';
 import 'package:habit_tracker/core/localization/locale_provider.dart';
 import 'package:habit_tracker/core/utils/app_constants.dart';
+import 'package:habit_tracker/features/squads/presentation/widgets/squad_poke_listener.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 final GlobalKey<NavigatorState> _shellNavigatorKey = GlobalKey<NavigatorState>();
@@ -113,7 +114,7 @@ class ScaffoldWithNavBar extends ConsumerWidget {
     final translations = ref.watch(translationsProvider);
     
     return Scaffold(
-      body: child,
+      body: SquadPokeListener(child: child),
       // The calendar stacks its own, smaller one above its create-event button instead.
       floatingActionButton: GoRouterState.of(context).uri.path.startsWith(_calendarPath)
           ? null

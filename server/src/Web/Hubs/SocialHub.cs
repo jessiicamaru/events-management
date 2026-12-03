@@ -58,6 +58,12 @@ namespace HabitTracker.Web.Hubs
         /// <summary>The SignalR group of a squad, spelt one way whatever the client sent.</summary>
         public static string GroupName(Guid squadId) => $"Squad_{squadId}";
 
+        /// <summary>
+        /// Sent to the member a poke or reaction is for, wherever they are in the app: the chat
+        /// message alone reached only whoever had the chat open.
+        /// </summary>
+        public const string ReceivePokeMethod = "ReceivePoke";
+
         public async Task JoinSquadGroup(string squadId)
         {
             var squadGuid = await RequireMembershipAsync(squadId);
@@ -77,6 +83,7 @@ namespace HabitTracker.Web.Hubs
             var messageText = $"{DisplayName(sender)} đã chọc {DisplayName(target)} ✋";
 
             await SaveAndBroadcastSystemMessageAsync(squadGuid, messageText);
+            await NotifyTargetAsync(squadGuid, sender, target, emoji: null);
         }
 
         public async Task SendReaction(string squadId, string targetUserId, string emoji)
@@ -89,7 +96,16 @@ namespace HabitTracker.Web.Hubs
             var messageText = $"{DisplayName(sender)} đã thả biểu cảm {emoji} cho {DisplayName(target)}";
 
             await SaveAndBroadcastSystemMessageAsync(squadGuid, messageText);
+            await NotifyTargetAsync(squadGuid, sender, target, emoji);
         }
+
+        private Task NotifyTargetAsync(Guid squadId, SquadMember? sender, SquadMember target, string? emoji) =>
+            Clients.User(target.UserId).SendAsync(ReceivePokeMethod, new
+            {
+                SquadId = squadId,
+                FromName = DisplayName(sender),
+                Emoji = emoji,
+            });
 
         public async Task SendMessage(string squadId, string message)
         {
@@ -159,7 +175,7 @@ namespace HabitTracker.Web.Hubs
         /// A poke or reaction names its target in a message every member sees, so the target has to
         /// be a member too — otherwise a member could write anyone's name into the squad's chat.
         /// </summary>
-        private static SquadMember RequireApprovedTarget(
+        private SquadMember RequireApprovedTarget(
             System.Collections.Generic.IEnumerable<SquadMember> members,
             string targetUserId)
         {
@@ -167,6 +183,10 @@ namespace HabitTracker.Web.Hubs
             if (!SquadAccess.CanRead(target))
             {
                 throw new HubException("That user is not a member of this squad.");
+            }
+            if (target!.UserId == CallerId)
+            {
+                throw new HubException("You cannot poke yourself.");
             }
 
             return target!;

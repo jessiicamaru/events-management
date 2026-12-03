@@ -87,120 +87,65 @@ class ActiveSquadNotifier extends AsyncNotifier<SquadModel?> {
     return await api.fetchSquadDetails(squadId);
   }
 
+  /// Runs [change] on [squadId], then shows the squad as it now is. A refusal is thrown to the
+  /// caller, which says so, and the squad on screen stays as it was: it used to turn into an
+  /// error, which callers that did not check for one showed as nothing at all.
+  Future<void> _change(String squadId, Future<void> Function(ApiService api) change, {bool listToo = false}) async {
+    await change(ref.read(apiServiceProvider));
+    if (listToo) await ref.read(squadsListProvider.notifier).refresh();
+    state = AsyncData(await _fetchDetails(squadId));
+  }
+
+  /// Creates a squad and makes it the one shown. Throws when the server refuses it.
   Future<void> createSquad(String name, int maxMembers, bool requireApproval) async {
-    state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
-      final api = ref.read(apiServiceProvider);
-      final newSquad = await api.createSquad(name, maxMembers, requireApproval);
-      
-      // Refresh the list of squads
-      await ref.read(squadsListProvider.notifier).refresh();
-      
-      // Set the newly created squad as active
-      ref.read(activeSquadIdProvider.notifier).state = newSquad.id;
-      
-      return newSquad;
-    });
+    final created = await ref.read(apiServiceProvider).createSquad(name, maxMembers, requireApproval);
+    await ref.read(squadsListProvider.notifier).refresh();
+    ref.read(activeSquadIdProvider.notifier).state = created.id;
   }
 
+  /// Asks to join [squadId]; true when that made the caller a member, false when the leader has
+  /// to approve first. Throws when the server refuses it.
   Future<bool> joinSquad(String squadId) async {
-    state = const AsyncValue.loading();
-    bool isApproved = false;
-    state = await AsyncValue.guard(() async {
-      final api = ref.read(apiServiceProvider);
-      isApproved = await api.joinSquad(squadId);
-      
-      // Refresh squad list
-      await ref.read(squadsListProvider.notifier).refresh();
-      
-      if (isApproved) {
-        ref.read(activeSquadIdProvider.notifier).state = squadId;
-        return _fetchDetails(squadId);
-      } else {
-        return null; // is pending approval
-      }
-    });
-    return isApproved;
+    final approved = await ref.read(apiServiceProvider).joinSquad(squadId);
+    await ref.read(squadsListProvider.notifier).refresh();
+    if (approved) ref.read(activeSquadIdProvider.notifier).state = squadId;
+    return approved;
   }
 
-  Future<void> leaveSquad(String squadId) async {
-    state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
-      final api = ref.read(apiServiceProvider);
-      await api.leaveSquad(squadId);
-      
-      await ref.read(squadsListProvider.notifier).refresh();
-      ref.read(activeSquadIdProvider.notifier).state = null;
-      return null;
-    });
+  /// Leaves [squadId]; the caller's screens go back to the squad list. Throws when refused.
+  Future<void> leaveSquad(String squadId) => _leave(squadId, (api) => api.leaveSquad(squadId));
+
+  /// Deletes [squadId]; the caller's screens go back to the squad list. Throws when refused.
+  Future<void> deleteSquad(String squadId) => _leave(squadId, (api) => api.deleteSquad(squadId));
+
+  Future<void> _leave(String squadId, Future<void> Function(ApiService api) change) async {
+    await change(ref.read(apiServiceProvider));
+    await ref.read(squadsListProvider.notifier).refresh();
+    if (ref.read(activeSquadIdProvider) == squadId) ref.read(activeSquadIdProvider.notifier).state = null;
   }
 
-  Future<void> deleteSquad(String squadId) async {
-    state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
-      final api = ref.read(apiServiceProvider);
-      await api.deleteSquad(squadId);
-      
-      await ref.read(squadsListProvider.notifier).refresh();
-      ref.read(activeSquadIdProvider.notifier).state = null;
-      return null;
-    });
-  }
+  Future<void> approveMember(String squadId, String targetUserId) =>
+      _change(squadId, (api) => api.approveMember(squadId, targetUserId), listToo: true);
 
-  Future<void> approveMember(String squadId, String targetUserId) async {
-    state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
-      final api = ref.read(apiServiceProvider);
-      await api.approveMember(squadId, targetUserId);
-      return _fetchDetails(squadId);
-    });
-  }
+  /// Turns down a request to join, or removes a member.
+  Future<void> rejectMember(String squadId, String targetUserId) =>
+      _change(squadId, (api) => api.rejectMember(squadId, targetUserId), listToo: true);
 
-  Future<void> rejectMember(String squadId, String targetUserId) async {
-    state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
-      final api = ref.read(apiServiceProvider);
-      await api.rejectMember(squadId, targetUserId);
-      return _fetchDetails(squadId);
-    });
-  }
+  Future<void> updateSquadSettings(String squadId, String name, int maxMembers, bool requireApproval) =>
+      _change(squadId, (api) => api.updateSquadSettings(squadId, name, maxMembers, requireApproval), listToo: true);
 
-  Future<void> updateSquadSettings(String squadId, String name, int maxMembers, bool requireApproval) async {
-    state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
-      final api = ref.read(apiServiceProvider);
-      await api.updateSquadSettings(squadId, name, maxMembers, requireApproval);
-      await ref.read(squadsListProvider.notifier).refresh();
-      return _fetchDetails(squadId);
-    });
-  }
+  Future<void> changeLeader(String squadId, String targetUserId) =>
+      _change(squadId, (api) => api.changeLeader(squadId, targetUserId));
 
-  Future<void> changeLeader(String squadId, String targetUserId) async {
-    state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
-      final api = ref.read(apiServiceProvider);
-      await api.changeLeader(squadId, targetUserId);
-      return _fetchDetails(squadId);
-    });
-  }
+  Future<void> updateMemberSettings(String squadId,
+          {String? nickname, required bool isMuted, required bool xpContributionEnabled}) =>
+      _change(
+          squadId,
+          (api) => api.updateMemberSettings(squadId,
+              nickname: nickname, isMuted: isMuted, xpContributionEnabled: xpContributionEnabled));
 
-  Future<void> updateMemberSettings(String squadId, {String? nickname, required bool isMuted, required bool xpContributionEnabled}) async {
-    state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
-      final api = ref.read(apiServiceProvider);
-      await api.updateMemberSettings(squadId, nickname: nickname, isMuted: isMuted, xpContributionEnabled: xpContributionEnabled);
-      return _fetchDetails(squadId);
-    });
-  }
-
-  Future<void> changeMemberNickname(String squadId, String targetUserId, String newNickname) async {
-    state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
-      final api = ref.read(apiServiceProvider);
-      await api.changeMemberNickname(squadId, targetUserId, newNickname);
-      return _fetchDetails(squadId);
-    });
-  }
+  Future<void> changeMemberNickname(String squadId, String targetUserId, String newNickname) =>
+      _change(squadId, (api) => api.changeMemberNickname(squadId, targetUserId, newNickname));
 }
 
 // Redirect provider for backward compatibility

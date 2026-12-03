@@ -48,6 +48,8 @@ namespace HabitTracker.Application.Tests.Web
         private readonly Mock<IGroupManager> _groups = new();
         private readonly Mock<IClientProxy> _group = new();
         private readonly SquadChatConnections _chatConnections = new();
+        private readonly Mock<IClientProxy> _user = new();
+        private string? _pushedToUser;
 
         public SquadAuthorizationSurfaceTests()
         {
@@ -70,6 +72,9 @@ namespace HabitTracker.Application.Tests.Web
 
             var clients = new Mock<IHubCallerClients>();
             clients.Setup(c => c.Group(It.IsAny<string>())).Returns(_group.Object);
+            clients.Setup(c => c.User(It.IsAny<string>()))
+                .Callback<string>(id => _pushedToUser = id)
+                .Returns(_user.Object);
 
             return new SocialHub(_squads.Object, _chatConnections)
             {
@@ -175,6 +180,32 @@ namespace HabitTracker.Application.Tests.Web
                 .Should().ThrowAsync<HubException>("a pending request is not a member");
 
             NothingWasBroadcastOrSaved();
+        }
+
+        [Fact]
+        public async Task AMemberCannotPokeThemselves()
+        {
+            await HubFor(Member).Invoking(h => h.SendPoke(SquadId.ToString(), Member))
+                .Should().ThrowAsync<HubException>();
+            NothingWasBroadcastOrSaved();
+        }
+
+        [Fact]
+        public async Task APokeReachesItsTargetWhereverTheyAre_NotOnlyInTheChat()
+        {
+            _squads.Setup(r => r.GetSquadMembersAsync(SquadId)).ReturnsAsync(new List<SquadMember>
+            {
+                new() { SquadId = SquadId, UserId = Member, IsApproved = true, Nickname = "Mem" },
+                new() { SquadId = SquadId, UserId = "lan", IsApproved = true, Nickname = "Lan" },
+            });
+
+            await HubFor(Member).SendReaction(SquadId.ToString(), "lan", "🔥");
+
+            _pushedToUser.Should().Be("lan");
+            _user.Verify(u => u.SendCoreAsync(
+                SocialHub.ReceivePokeMethod,
+                It.Is<object?[]>(args => args[0]!.ToString()!.Contains("Mem") && args[0]!.ToString()!.Contains("🔥")),
+                It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]

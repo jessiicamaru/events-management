@@ -6,6 +6,7 @@ import 'package:habit_tracker/features/squads/presentation/providers/squad_chat_
 import 'package:habit_tracker/features/profile/presentation/providers/user_profile_provider.dart';
 import 'package:habit_tracker/core/localization/locale_provider.dart';
 import 'package:habit_tracker/features/squads/presentation/providers/squad_provider.dart';
+import 'package:habit_tracker/features/squads/presentation/squad_feedback.dart';
 
 class SquadChatScreen extends ConsumerStatefulWidget {
   final String squadId;
@@ -69,14 +70,18 @@ class _SquadChatScreenState extends ConsumerState<SquadChatScreen> {
               IconButton(
                 icon: Icon(isMuted ? LucideIcons.bellOff : LucideIcons.bell),
                 tooltip: translations.translate('mute_chat'),
-                onPressed: () {
+                onPressed: () async {
                   if (activeSquad != null && myMembership != null) {
-                    ref.read(activeSquadProvider.notifier).updateMemberSettings(
-                          widget.squadId,
-                          nickname: myMembership.nickname,
-                          isMuted: !isMuted,
-                          xpContributionEnabled: myMembership.xpContributionEnabled,
-                        );
+                    try {
+                      await ref.read(activeSquadProvider.notifier).updateMemberSettings(
+                            widget.squadId,
+                            nickname: myMembership.nickname,
+                            isMuted: !isMuted,
+                            xpContributionEnabled: myMembership.xpContributionEnabled,
+                          );
+                    } catch (e) {
+                      if (context.mounted) showSquadError(context, translations, e);
+                    }
                   }
                 },
               ),
@@ -92,7 +97,7 @@ class _SquadChatScreenState extends ConsumerState<SquadChatScreen> {
                             child: Padding(
                               padding: const EdgeInsets.all(24.0),
                               child: Text(
-                                'Nhóm hiện tại chỉ có 1 thành viên.\n Hãy chia sẻ mã mời nhóm để mời thêm bạn bè trò chuyện!',
+                                translations.translate('squad_chat_alone'),
                                 style: theme.textTheme.muted,
                                 textAlign: TextAlign.center,
                               ),
@@ -101,7 +106,7 @@ class _SquadChatScreenState extends ConsumerState<SquadChatScreen> {
                         : chatState.messages.isEmpty
                             ? Center(
                                 child: Text(
-                                  'Chưa có tin nhắn nào. Bắt đầu trò chuyện!',
+                                  translations.translate('squad_chat_empty'),
                                   style: theme.textTheme.muted,
                                 ),
                               )
@@ -202,13 +207,14 @@ class _SquadChatScreenState extends ConsumerState<SquadChatScreen> {
                             },
                           ),
               ),
-              if (chatState.error != null)
+              // Reconnecting on its own; this says so rather than printing the exception.
+              if (!chatState.isConnecting && !chatState.isConnected)
                 Container(
                   color: theme.colorScheme.destructive.withValues(alpha: 0.1),
                   padding: const EdgeInsets.all(8.0),
                   width: double.infinity,
                   child: Text(
-                    'Lỗi kết nối: ${chatState.error}',
+                    translations.translate('squad_chat_reconnecting'),
                     style: TextStyle(color: theme.colorScheme.destructive),
                     textAlign: TextAlign.center,
                   ),
@@ -220,7 +226,7 @@ class _SquadChatScreenState extends ConsumerState<SquadChatScreen> {
                     Expanded(
                       child: ShadInput(
                         controller: _messageController,
-                        placeholder: const Text('Nhập tin nhắn...'),
+                        placeholder: Text(translations.translate('squad_chat_placeholder')),
                         onSubmitted: (val) => _sendMessage(),
                       ),
                     ),
@@ -239,22 +245,25 @@ class _SquadChatScreenState extends ConsumerState<SquadChatScreen> {
     );
   }
 
-  void _sendMessage() {
+  /// Sends what was typed. The text is cleared only once the server has it: it used to be
+  /// cleared at once, and a message that failed was lost without a word.
+  Future<void> _sendMessage() async {
     final text = _messageController.text.trim();
-    if (text.isNotEmpty) {
-      final activeSquad = ref.read(activeSquadProvider).value;
-      final memberCount = activeSquad?.members.where((m) => m.isApproved).length ?? 0;
-      if (memberCount <= 1) {
-        ShadToaster.of(context).show(
-          const ShadToast(
-            title: Text('Không thể gửi tin nhắn'),
-            description: Text('Nhóm hiện tại chỉ có 1 thành viên. Hãy mời thêm thành viên để trò chuyện!'),
-          ),
-        );
-        return;
-      }
-      ref.read(squadChatProvider(widget.squadId)).sendMessage(text);
-      _messageController.clear();
+    if (text.isEmpty) return;
+    final translations = ref.read(translationsProvider);
+
+    final activeSquad = ref.read(activeSquadProvider).value;
+    final memberCount = activeSquad?.members.where((m) => m.isApproved).length ?? 0;
+    if (memberCount <= 1) {
+      showSquadDone(context, translations.translate('squad_chat_alone'));
+      return;
+    }
+
+    try {
+      await ref.read(squadChatProvider(widget.squadId)).sendMessage(text);
+      if (mounted && _messageController.text.trim() == text) _messageController.clear();
+    } catch (e) {
+      if (mounted) showSquadError(context, translations, e);
     }
   }
 

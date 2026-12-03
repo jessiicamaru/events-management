@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:habit_tracker/core/localization/locale_provider.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:habit_tracker/features/squads/domain/models/squad_model.dart';
 import 'package:habit_tracker/core/utils/initial_of.dart';
 
-class SquadMemberRow extends StatelessWidget {
+class SquadMemberRow extends ConsumerWidget {
   final SquadMemberModel member;
   final int rank;
   final bool isBuddyMode;
@@ -22,7 +24,8 @@ class SquadMemberRow extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final translations = ref.watch(translationsProvider);
     final theme = ShadTheme.of(context);
     String rankIcon = '';
     
@@ -117,7 +120,7 @@ class SquadMemberRow extends StatelessWidget {
           if (onReact != null && currentUserEmojis.isNotEmpty)
             PopupMenuButton<String>(
               icon: Text(emoji, style: const TextStyle(fontSize: 22)),
-              tooltip: 'Thả biểu cảm',
+              tooltip: translations.translate('squad_react'),
               onSelected: onReact,
               itemBuilder: (context) => currentUserEmojis.map((e) => PopupMenuItem(
                 value: e,
@@ -127,11 +130,14 @@ class SquadMemberRow extends StatelessWidget {
           else
             Text(emoji, style: const TextStyle(fontSize: 24)),
           
-          const SizedBox(width: 8),
-          ShadButton.outline(
-            onPressed: onPoke,
-            child: const Icon(LucideIcons.hand),
-          ),
+          // No poke on one's own row.
+          if (onPoke != null) ...[
+            const SizedBox(width: 8),
+            ShadButton.outline(
+              onPressed: onPoke,
+              child: const Icon(LucideIcons.hand),
+            ),
+          ],
         ],
       ),
     );

@@ -6,6 +6,7 @@ import 'package:habit_tracker/features/squads/presentation/widgets/squad_empty_s
 import 'package:habit_tracker/core/localization/locale_provider.dart';
 import 'package:habit_tracker/features/squads/presentation/screens/squad_dashboard_screen.dart';
 import 'package:habit_tracker/core/utils/initial_of.dart';
+import 'package:habit_tracker/features/squads/presentation/squad_feedback.dart';
 
 class SquadsListScreen extends ConsumerWidget {
   const SquadsListScreen({super.key});
@@ -129,6 +130,8 @@ class SquadsListScreen extends ConsumerWidget {
   }
 
   void _showCreateSquadDialog(BuildContext context, WidgetRef ref) {
+    // The dialog's builder names its own context `context`; this one outlives the dialog.
+    final screenContext = context;
     final nameController = TextEditingController();
     final translations = ref.read(translationsProvider);
     int maxMembers = 5;
@@ -148,43 +151,19 @@ class SquadsListScreen extends ConsumerWidget {
             ShadButton(
               child: Text(translations.translate('create_btn')),
               onPressed: () async {
-                if (nameController.text.isNotEmpty) {
-                  try {
-                    Navigator.pop(ctx);
-                    await ref.read(activeSquadProvider.notifier).createSquad(
-                          nameController.text,
-                          maxMembers,
-                          requireApproval,
-                        );
-
-                    final activeSquadState = ref.read(activeSquadProvider);
-                    if (activeSquadState.hasError) {
-                      if (!context.mounted) return;
-                      ShadToaster.of(context).show(
-                        ShadToast.destructive(
-                          title: const Text('Lỗi tạo nhóm'),
-                          description: Text(activeSquadState.error.toString()),
-                        ),
+                if (nameController.text.trim().isEmpty) return;
+                Navigator.pop(ctx);
+                try {
+                  await ref.read(activeSquadProvider.notifier).createSquad(
+                        nameController.text,
+                        maxMembers,
+                        requireApproval,
                       );
-                    } else {
-                      if (context.mounted) {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const SquadDashboardScreen(),
-                          ),
-                        );
-                      }
-                    }
-                  } catch (e) {
-                    if (!context.mounted) return;
-                    ShadToaster.of(context).show(
-                      ShadToast.destructive(
-                        title: const Text('Lỗi tạo nhóm'),
-                        description: Text(e.toString()),
-                      ),
-                    );
+                  if (screenContext.mounted) {
+                    Navigator.push(screenContext, MaterialPageRoute(builder: (context) => const SquadDashboardScreen()));
                   }
+                } catch (e) {
+                  if (screenContext.mounted) showSquadError(screenContext, translations, e);
                 }
               },
             ),
@@ -258,47 +237,19 @@ class SquadsListScreen extends ConsumerWidget {
           ShadButton(
             child: Text(translations.translate('join_btn')),
             onPressed: () async {
-              if (codeController.text.isNotEmpty) {
-                try {
-                  Navigator.pop(ctx);
-                  final isApproved = await ref.read(activeSquadProvider.notifier).joinSquad(codeController.text);
-
-                  final activeSquadState = ref.read(activeSquadProvider);
-                  if (activeSquadState.hasError) {
-                    if (!context.mounted) return;
-                    ShadToaster.of(context).show(
-                      ShadToast.destructive(
-                        title: const Text('Lỗi tham gia nhóm'),
-                        description: Text(activeSquadState.error.toString()),
-                      ),
-                    );
-                  } else if (!isApproved) {
-                    if (!context.mounted) return;
-                    ShadToaster.of(context).show(
-                      ShadToast(
-                        title: Text(translations.translate('status_pending')),
-                        description: const Text('Yêu cầu tham gia của bạn đang chờ phê duyệt từ Trưởng nhóm.'),
-                      ),
-                    );
-                  } else {
-                    if (context.mounted) {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const SquadDashboardScreen(),
-                        ),
-                      );
-                    }
-                  }
-                } catch (e) {
-                  if (!context.mounted) return;
-                  ShadToaster.of(context).show(
-                    ShadToast.destructive(
-                      title: const Text('Lỗi tham gia nhóm'),
-                      description: Text(e.toString()),
-                    ),
-                  );
+              final code = codeController.text.trim();
+              if (code.isEmpty) return;
+              Navigator.pop(ctx);
+              try {
+                final approved = await ref.read(activeSquadProvider.notifier).joinSquad(code);
+                if (!context.mounted) return;
+                if (approved) {
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => const SquadDashboardScreen()));
+                } else {
+                  showSquadDone(context, translations.translate('squad_join_pending'));
                 }
+              } catch (e) {
+                if (context.mounted) showSquadError(context, translations, e);
               }
             },
           ),
