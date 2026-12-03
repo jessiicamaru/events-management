@@ -172,22 +172,8 @@ namespace HabitTracker.Application.Features.Events.Commands
             return StreakCalculator.FromStartTimes(startTimes).Current;
         }
 
-        private async Task ApplyXpAsync(ApplicationUser user, int xpDelta)
-        {
-            user.TotalXP = Math.Max(0, user.TotalXP + xpDelta);
-            await _userRepository.UpdateAsync(user);
-
-            var squads = await _squadRepository.GetSquadsByUserIdAsync(user.Id);
-            foreach (var squad in squads)
-            {
-                var membership = await _squadRepository.GetMembershipAsync(squad.Id, user.Id);
-                if (membership != null && membership.XpContributionEnabled && membership.IsApproved)
-                {
-                    squad.TotalSquadXP = Math.Max(0, squad.TotalSquadXP + xpDelta);
-                    await _squadRepository.UpdateAsync(squad);
-                }
-            }
-        }
+        private Task ApplyXpAsync(ApplicationUser user, int xpDelta) =>
+            XpLedger.ApplyAsync(_userRepository, _squadRepository, user, xpDelta);
 
         private async Task RecalculateStreaks(Habit habit, Event completed)
         {

@@ -1,0 +1,296 @@
+using HabitTracker.Application.Common;
+using HabitTracker.Application.Features.SquadEvents.Events;
+using HabitTracker.Domain.Entities;
+using HabitTracker.Domain.Interfaces;
+using MediatR;
+
+namespace HabitTracker.Application.Features.SquadEvents.Commands
+{
+    public enum SquadEventOutcome
+    {
+        Done,
+
+        /// <summary>No such event, or the caller is not an approved member of its squad — the same answer, so a stranger learns nothing.</summary>
+        NotFound,
+
+        /// <summary>A member, but not the event's creator nor the squad's leader.</summary>
+        Forbidden,
+
+        /// <summary>The fields cannot be saved; <see cref="SquadEventResult.Error"/> says why.</summary>
+        Invalid,
+    }
+
+    /// <param name="Id">The event created, or acted on.</param>
+    /// <param name="AwardedXp">What a check-in granted, or an undo refunded.</param>
+    public sealed record SquadEventResult(SquadEventOutcome Outcome, Guid? Id = null, string? Error = null, int AwardedXp = 0)
+    {
+        public static SquadEventResult Invalid(string error) => new(SquadEventOutcome.Invalid, Error: error);
+    }
+
+    /// <summary>The fields a squad event is created or replaced with.</summary>
+    public abstract class SquadEventFields
+    {
+        /// <summary>Who is asking; stamped by the endpoint from the token.</summary>
+        public string CallerUserId { get; set; } = string.Empty;
+
+        public string Title { get; set; } = string.Empty;
+        public DateTime StartTime { get; set; }
+        public DateTime EndTime { get; set; }
+        public string? RecurrenceRule { get; set; }
+        public Guid? CategoryId { get; set; }
+        public List<int>? ReminderMinutesBefore { get; set; }
+
+        internal DateTime StartUtc => RecurrenceExceptions.ToUtc(StartTime);
+        internal DateTime EndUtc => RecurrenceExceptions.ToUtc(EndTime);
+        internal string? Rule => string.IsNullOrWhiteSpace(RecurrenceRule) ? null : RecurrenceRule.Trim();
+    }
+
+    /// <summary>Adds an event to a squad's calendar. Any approved member may.</summary>
+    public class CreateSquadEventCommand : SquadEventFields, IRequest<SquadEventResult>
+    {
+        public Guid SquadId { get; set; }
+    }
+
+    /// <summary>
+    /// Replaces an event's fields — for a series, every session of it. Its creator or the
+    /// squad's leader may. Check-ins are filed by day, so moving a series to another hour keeps
+    /// them; moving a single session to another day takes its check-ins along.
+    /// </summary>
+    public class UpdateSquadEventCommand : SquadEventFields, IRequest<SquadEventResult>
+    {
+        public Guid EventId { get; set; }
+    }
+
+    /// <summary>
+    /// Deletes an event, or with <see cref="OccurrenceDate"/> takes one day off a series. Its
+    /// creator or the squad's leader may. XP already granted for it stays: it was earned.
+    /// </summary>
+    public record DeleteSquadEventCommand(string CallerUserId, Guid EventId, DateOnly? OccurrenceDate = null)
+        : IRequest<SquadEventResult>;
+
+    /// <summary>The caller marks their part of one session as done. Any approved member may, once per session.</summary>
+    public record CheckInSquadEventCommand(string CallerUserId, Guid EventId, DateOnly OccurrenceDate)
+        : IRequest<SquadEventResult>;
+
+    /// <summary>The caller takes their check-in back, and the XP it granted with it.</summary>
+    public record UndoSquadEventCheckInCommand(string CallerUserId, Guid EventId, DateOnly OccurrenceDate)
+        : IRequest<SquadEventResult>;
+
+    public class SquadEventCommandHandlers :
+        IRequestHandler<CreateSquadEventCommand, SquadEventResult>,
+        IRequestHandler<UpdateSquadEventCommand, SquadEventResult>,
+        IRequestHandler<DeleteSquadEventCommand, SquadEventResult>,
+        IRequestHandler<CheckInSquadEventCommand, SquadEventResult>,
+        IRequestHandler<UndoSquadEventCheckInCommand, SquadEventResult>
+    {
+        private readonly ISquadEventRepository _events;
+        private readonly ISquadRepository _squads;
+        private readonly IEventCategoryRepository _categories;
+        private readonly IUserRepository _users;
+        private readonly IUnitOfWork _unitOfWork;
+        private readonly IPublisher _publisher;
+        private readonly TimeProvider _clock;
+
+        public SquadEventCommandHandlers(
+            ISquadEventRepository events,
+            ISquadRepository squads,
+            IEventCategoryRepository categories,
+            IUserRepository users,
+            IUnitOfWork unitOfWork,
+            IPublisher publisher,
+            TimeProvider clock)
+        {
+            _events = events;
+            _squads = squads;
+            _categories = categories;
+            _users = users;
+            _unitOfWork = unitOfWork;
+            _publisher = publisher;
+            _clock = clock;
+        }
+
+        public async Task<SquadEventResult> Handle(CreateSquadEventCommand request, CancellationToken cancellationToken)
+        {
+            var membership = await _squads.GetMembershipAsync(request.SquadId, request.CallerUserId);
+            if (!SquadAccess.CanContribute(membership)) return new(SquadEventOutcome.NotFound);
+
+            var problem = await ProblemAsync(request, request.SquadId);
+            if (problem != null) return SquadEventResult.Invalid(problem);
+
+            var now = _clock.GetUtcNow().UtcDateTime;
+            var squadEvent = new SquadEvent
+            {
+                SquadId = request.SquadId,
+                CreatedByUserId = request.CallerUserId,
+                CreatedAt = now,
+                UpdatedAt = now,
+            };
+            Apply(squadEvent, request);
+            await _events.AddAsync(squadEvent);
+
+            await _publisher.Publish(new SquadCalendarUpdatedEvent(request.SquadId), cancellationToken);
+            return new(SquadEventOutcome.Done, squadEvent.Id);
+        }
+
+        public async Task<SquadEventResult> Handle(UpdateSquadEventCommand request, CancellationToken cancellationToken)
+        {
+            var (squadEvent, refusal) = await ForManagerAsync(request.EventId, request.CallerUserId);
+            if (refusal != null) return refusal;
+
+            var problem = await ProblemAsync(request, squadEvent!.SquadId);
+            if (problem != null) return SquadEventResult.Invalid(problem);
+
+            var oldDay = SquadEventRules.LocalDate(squadEvent.StartTime);
+            var staysSingle = squadEvent.RecurrenceRule == null && request.Rule == null;
+
+            await _unitOfWork.ExecuteInTransactionAsync(async () =>
+            {
+                Apply(squadEvent, request);
+                squadEvent.UpdatedAt = _clock.GetUtcNow().UtcDateTime;
+                await _events.UpdateAsync(squadEvent);
+
+                // A single session moved to another day is still that session: who did it goes along.
+                var newDay = SquadEventRules.LocalDate(squadEvent.StartTime);
+                if (staysSingle && newDay != oldDay) await _events.MoveCheckInsAsync(squadEvent.Id, oldDay, newDay);
+                return true;
+            }, cancellationToken);
+
+            await _publisher.Publish(new SquadCalendarUpdatedEvent(squadEvent.SquadId), cancellationToken);
+            return new(SquadEventOutcome.Done, squadEvent.Id);
+        }
+
+        public async Task<SquadEventResult> Handle(DeleteSquadEventCommand request, CancellationToken cancellationToken)
+        {
+            var (squadEvent, refusal) = await ForManagerAsync(request.EventId, request.CallerUserId);
+            if (refusal != null) return refusal;
+
+            if (request.OccurrenceDate is { } day && squadEvent!.RecurrenceRule != null)
+            {
+                var session = SquadEventRules.SessionOn(squadEvent, day);
+                if (session == null) return SquadEventResult.Invalid("The event has no session that day.");
+
+                SquadEventRules.SkipDay(squadEvent, session);
+                squadEvent.UpdatedAt = _clock.GetUtcNow().UtcDateTime;
+                await _events.UpdateAsync(squadEvent);
+            }
+            else
+            {
+                await _events.DeleteAsync(squadEvent!);
+            }
+
+            await _publisher.Publish(new SquadCalendarUpdatedEvent(squadEvent.SquadId), cancellationToken);
+            return new(SquadEventOutcome.Done, squadEvent.Id);
+        }
+
+        public async Task<SquadEventResult> Handle(CheckInSquadEventCommand request, CancellationToken cancellationToken)
+        {
+            var (squadEvent, refusal) = await ForMemberAsync(request.EventId, request.CallerUserId);
+            if (refusal != null) return refusal;
+
+            if (SquadEventRules.SessionOn(squadEvent!, request.OccurrenceDate) == null)
+            {
+                return SquadEventResult.Invalid("The event has no session that day.");
+            }
+            if (request.OccurrenceDate > SquadEventRules.LocalDate(_clock.GetUtcNow().UtcDateTime))
+            {
+                return SquadEventResult.Invalid("That session has not happened yet.");
+            }
+
+            var checkIn = new SquadEventCheckIn
+            {
+                SquadEventId = squadEvent!.Id,
+                UserId = request.CallerUserId,
+                OccurrenceDate = request.OccurrenceDate,
+                CompletedAt = _clock.GetUtcNow().UtcDateTime,
+                AwardedXp = XpRules.BaseXp,
+            };
+
+            // The row first: it is what makes a second tap harmless, and XP follows only once
+            // it is in. Both, or neither.
+            var added = await _unitOfWork.ExecuteInTransactionAsync(async () =>
+            {
+                if (!await _events.TryAddCheckInAsync(checkIn)) return false;
+                await XpLedger.ApplyAsync(_users, _squads, request.CallerUserId, checkIn.AwardedXp);
+                return true;
+            }, cancellationToken);
+
+            if (added) await _publisher.Publish(new SquadCalendarUpdatedEvent(squadEvent.SquadId), cancellationToken);
+            return new(SquadEventOutcome.Done, squadEvent.Id, AwardedXp: added ? checkIn.AwardedXp : 0);
+        }
+
+        public async Task<SquadEventResult> Handle(UndoSquadEventCheckInCommand request, CancellationToken cancellationToken)
+        {
+            var (squadEvent, refusal) = await ForMemberAsync(request.EventId, request.CallerUserId);
+            if (refusal != null) return refusal;
+
+            var checkIn = await _events.GetCheckInAsync(squadEvent!.Id, request.CallerUserId, request.OccurrenceDate);
+            // Nothing to take back is not an error: a second tap, or another device got there first.
+            if (checkIn == null) return new(SquadEventOutcome.Done, squadEvent.Id);
+
+            await _unitOfWork.ExecuteInTransactionAsync(async () =>
+            {
+                await _events.DeleteCheckInAsync(checkIn);
+                await XpLedger.ApplyAsync(_users, _squads, request.CallerUserId, -checkIn.AwardedXp);
+                return true;
+            }, cancellationToken);
+
+            await _publisher.Publish(new SquadCalendarUpdatedEvent(squadEvent.SquadId), cancellationToken);
+            return new(SquadEventOutcome.Done, squadEvent.Id, AwardedXp: checkIn.AwardedXp);
+        }
+
+        /// <summary>The event, when the caller is an approved member of its squad.</summary>
+        private async Task<(SquadEvent? Event, SquadEventResult? Refusal)> ForMemberAsync(Guid eventId, string callerUserId)
+        {
+            var squadEvent = await _events.GetByIdAsync(eventId);
+            if (squadEvent == null) return (null, new(SquadEventOutcome.NotFound));
+
+            var membership = await _squads.GetMembershipAsync(squadEvent.SquadId, callerUserId);
+            return SquadAccess.CanRead(membership) ? (squadEvent, null) : (null, new(SquadEventOutcome.NotFound));
+        }
+
+        /// <summary>The event, when the caller made it or leads its squad.</summary>
+        private async Task<(SquadEvent? Event, SquadEventResult? Refusal)> ForManagerAsync(Guid eventId, string callerUserId)
+        {
+            var squadEvent = await _events.GetByIdAsync(eventId);
+            if (squadEvent == null) return (null, new(SquadEventOutcome.NotFound));
+
+            var membership = await _squads.GetMembershipAsync(squadEvent.SquadId, callerUserId);
+            if (!SquadAccess.CanRead(membership)) return (null, new(SquadEventOutcome.NotFound));
+
+            // Decided from the stored row: the creator it records, and the caller's role.
+            var mayManage = squadEvent.CreatedByUserId == callerUserId || SquadAccess.CanManage(membership);
+            return mayManage ? (squadEvent, null) : (null, new(SquadEventOutcome.Forbidden));
+        }
+
+        private async Task<string?> ProblemAsync(SquadEventFields fields, Guid squadId)
+        {
+            var problem = SquadEventRules.Problem(fields.Title, fields.StartUtc, fields.EndUtc, fields.Rule);
+            if (problem != null) return problem;
+
+            if (fields.CategoryId is { } categoryId)
+            {
+                // Only this squad's own categories: a personal one would show one member's
+                // label on everybody's calendar, another squad's would leak its name.
+                var category = await _categories.GetByIdAsync(categoryId);
+                if (category == null || category.SquadId != squadId) return "Pick one of the squad's own categories.";
+            }
+            return null;
+        }
+
+        private static void Apply(SquadEvent squadEvent, SquadEventFields fields)
+        {
+            squadEvent.Title = fields.Title.Trim();
+            squadEvent.StartTime = fields.StartUtc;
+            squadEvent.EndTime = fields.EndUtc;
+            squadEvent.CategoryId = fields.CategoryId;
+            squadEvent.ReminderMinutesBefore = ReminderOptions.Normalise(fields.ReminderMinutesBefore);
+
+            if (squadEvent.RecurrenceRule != fields.Rule)
+            {
+                // A different rule makes different days; the old list of skipped days no longer applies.
+                squadEvent.RecurrenceExceptionDates = null;
+            }
+            squadEvent.RecurrenceRule = fields.Rule;
+        }
+    }
+}
