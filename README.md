@@ -1,6 +1,6 @@
 # Habit Tracker System
 
-A multi-platform habit tracking and scheduling system powered by **Flutter** and **.NET 9 Web API**.
+A multi-platform habit tracking and scheduling system powered by **Flutter** and **.NET 10 Web API**.
 
 ---
 
@@ -8,7 +8,44 @@ A multi-platform habit tracking and scheduling system powered by **Flutter** and
 
 - 📅 **Interactive Habit & Event Scheduling**: Create, edit, and track daily habits and scheduled events.
 - 📊 **Progress Analytics**: Track habit completion rates and activity metrics.
+- 🤖 **Calendar Assistant**: Answers from your own calendar and proposes sessions, moves and deletions; nothing changes until you confirm.
+- 👥 **Squads**: Shared group calendar, check-ins with XP, tasks and chat.
+- 🔄 **Google Calendar Sync**: Two-way sync of events.
 - 🌐 **Multi-Platform Support**: Cross-platform client supporting Web, Desktop, and Mobile.
+
+---
+
+## 📸 Demo
+
+Captured on an Android emulator on 3 December 2026. The accounts, habits and history are
+**demo data** created for these captures; the assistant's replies are real, unedited model
+answers on that data. Everything is indexed in [`docs/evidence/`](./docs/evidence/README.md).
+
+<table>
+<tr>
+<td align="center"><img src="docs/evidence/images/02-home.png" width="200" alt="Home"><br>Home</td>
+<td align="center"><img src="docs/evidence/images/05-calendar.png" width="200" alt="Calendar"><br>Calendar</td>
+<td align="center"><img src="docs/evidence/images/06-habits.png" width="200" alt="Habits"><br>Habits</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/evidence/images/10-assistant-stats.png" width="200" alt="Assistant: habit statistics"><br>Assistant: habit statistics</td>
+<td align="center"><img src="docs/evidence/images/11-assistant-proposal.png" width="200" alt="Assistant: schedule proposals"><br>Assistant: schedule proposals</td>
+<td align="center"><img src="docs/evidence/images/15-assistant-moved.png" width="200" alt="Assistant: moving a session"><br>Assistant: moving a session</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/evidence/images/04-home-plan-vs-actual.png" width="200" alt="Planned against actual"><br>Planned against actual</td>
+<td align="center"><img src="docs/evidence/images/17-squad-detail.png" width="200" alt="Squad calendar and XP"><br>Squad calendar and XP</td>
+<td align="center"><img src="docs/evidence/images/19-squad-event-done.png" width="200" alt="Squad event check-in"><br>Squad event check-in</td>
+</tr>
+</table>
+
+**Videos:**
+[Overview](./docs/evidence/videos/01-overview.mp4) ·
+[Assistant statistics](./docs/evidence/videos/02-assistant-stats.mp4) ·
+[Schedule proposal](./docs/evidence/videos/03-assistant-proposal.mp4) ·
+[Add to calendar](./docs/evidence/videos/04-assistant-add-to-calendar.mp4) ·
+[Move a session](./docs/evidence/videos/05-assistant-move-event.mp4) ·
+[Squad check-in](./docs/evidence/videos/06-squad-check-in.mp4)
 
 ---
 
@@ -17,7 +54,7 @@ A multi-platform habit tracking and scheduling system powered by **Flutter** and
 | Layer | Technology | Key Patterns / Frameworks |
 |---|---|---|
 | **Frontend** | Flutter 3.x | Clean Architecture, Riverpod State Management |
-| **Backend** | .NET 9 Web API | Clean Architecture, CQRS (`MediatR`), EF Core 9 |
+| **Backend** | .NET 10 Web API | Clean Architecture, CQRS (`MediatR`), EF Core 10 |
 | **Database** | PostgreSQL | Relational persistence with EF Core |
 
 ---
@@ -45,6 +82,7 @@ Detailed system documentation is located in the [`docs/`](./docs) directory:
 
 - 📐 **[PRD 01: Product Vision & Architecture Specs](./docs/PRD_PRODUCT_AND_ARCHITECTURE.md)**
 - 📦 **[PRD 02: Execution & Packaging Guide](./docs/PRD_EXECUTION_AND_PACKAGING.md)**
+- 🎬 **[Demo evidence](./docs/evidence/README.md)**
 
 ---
 
