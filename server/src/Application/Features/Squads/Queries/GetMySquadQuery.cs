@@ -71,9 +71,9 @@ namespace HabitTracker.Application.Features.Squads.Queries
 
             if (squad == null) return null;
 
-            // Verify the user is a member of the squad
+            // A pending request is not membership: it saw every member's email and XP.
             var callerMembership = await _repository.GetMembershipAsync(squad.Id, request.UserId);
-            if (callerMembership == null) return null;
+            if (!SquadAccess.CanRead(callerMembership)) return null;
 
             var members = await _repository.GetSquadMembersAsync(squad.Id);
             var memberDtos = new List<SquadMemberDto>();
@@ -99,17 +99,13 @@ namespace HabitTracker.Application.Features.Squads.Queries
                 });
             }
 
-            int totalSquadXp = memberDtos
-                .Where(m => m.IsApproved && m.XpContributionEnabled)
-                .Sum(m => m.TotalXP);
-
             return new SquadDto
             {
                 Id = squad.Id,
                 Name = squad.Name,
                 MaxMembers = squad.MaxMembers,
                 RequireApproval = squad.RequireApproval,
-                TotalSquadXP = totalSquadXp,
+                TotalSquadXP = squad.TotalSquadXP,
                 UnlockedHeatmapColor = squad.UnlockedHeatmapColor,
                 Members = memberDtos
             };

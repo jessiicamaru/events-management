@@ -94,6 +94,7 @@ class FakeSquadCalendarApi implements ApiService {
     List<SquadSessionMember> doneBy = const [],
     int memberCount = 3,
     List<SquadSessionTask> tasks = const [],
+    bool checkInOpen = true,
   }) {
     final d = day ?? DateTime(2026, 9, 28);
     return SquadSession(
@@ -112,6 +113,7 @@ class FakeSquadCalendarApi implements ApiService {
       doneBy: doneBy,
       memberCount: memberCount,
       tasks: tasks,
+      checkInOpen: checkInOpen,
     );
   }
 }

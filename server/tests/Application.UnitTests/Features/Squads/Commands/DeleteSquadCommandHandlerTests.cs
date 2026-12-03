@@ -18,7 +18,7 @@ namespace HabitTracker.Application.UnitTests.Features.Squads.Commands
         public DeleteSquadCommandHandlerTests()
         {
             _repositoryMock = new Mock<ISquadRepository>();
-            _handler = new DeleteSquadCommandHandler(_repositoryMock.Object);
+            _handler = new DeleteSquadCommandHandler(_repositoryMock.Object, Mock.Of<MediatR.IPublisher>());
         }
 
         [Fact]
@@ -43,6 +43,8 @@ namespace HabitTracker.Application.UnitTests.Features.Squads.Commands
                 .ReturnsAsync(callerMembership);
             _repositoryMock.Setup(repo => repo.GetSquadByIdAsync(squadId))
                 .ReturnsAsync(squad);
+            _repositoryMock.Setup(repo => repo.GetSquadMembersAsync(squadId))
+                .ReturnsAsync(new System.Collections.Generic.List<SquadMember> { callerMembership });
 
             // Act
             await _handler.Handle(command, CancellationToken.None);

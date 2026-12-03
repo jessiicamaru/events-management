@@ -32,7 +32,7 @@ namespace HabitTracker.Application.Features.Squads.Commands
 
             var squad = new Squad
             {
-                Name = request.Name,
+                Name = SquadRules.Name(request.Name),
                 MaxMembers = request.MaxMembers,
                 RequireApproval = request.RequireApproval
             };

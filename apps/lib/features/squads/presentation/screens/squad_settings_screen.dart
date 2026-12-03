@@ -7,6 +7,7 @@ import 'package:habit_tracker/features/squads/presentation/providers/squad_provi
 import 'package:habit_tracker/features/profile/presentation/providers/user_profile_provider.dart';
 import 'package:habit_tracker/core/localization/locale_provider.dart';
 import 'package:habit_tracker/features/squads/presentation/widgets/change_nickname_dialog.dart';
+import 'package:habit_tracker/core/utils/initial_of.dart';
 
 class SquadSettingsScreen extends ConsumerStatefulWidget {
   final String squadId;
@@ -312,7 +313,7 @@ class _SquadSettingsScreenState extends ConsumerState<SquadSettingsScreen> {
                     CircleAvatar(
                       radius: 18,
                       backgroundColor: theme.colorScheme.primary,
-                      child: Text(name[0].toUpperCase(), style: TextStyle(color: theme.colorScheme.primaryForeground, fontSize: 12)),
+                      child: Text(initialOf(name), style: TextStyle(color: theme.colorScheme.primaryForeground, fontSize: 12)),
                     ),
                     const SizedBox(width: 12),
                     Expanded(

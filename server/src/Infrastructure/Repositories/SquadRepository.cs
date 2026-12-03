@@ -135,5 +135,29 @@ namespace HabitTracker.Infrastructure.Repositories
             _context.SquadChatMessages.Add(message);
             await _context.SaveChangesAsync();
         }
+
+        public async Task AddXpGrantAsync(SquadXpGrant grant)
+        {
+            var existing = await _context.SquadXpGrants.FirstOrDefaultAsync(g =>
+                g.SquadId == grant.SquadId && g.UserId == grant.UserId && g.Source == grant.Source);
+            if (existing != null)
+            {
+                existing.Xp += grant.Xp;
+            }
+            else
+            {
+                _context.SquadXpGrants.Add(grant);
+            }
+            await _context.SaveChangesAsync();
+        }
+
+        public Task<List<SquadXpGrant>> GetXpGrantsAsync(string userId, string source) =>
+            _context.SquadXpGrants.Where(g => g.UserId == userId && g.Source == source).ToListAsync();
+
+        public async Task RemoveXpGrantsAsync(IEnumerable<SquadXpGrant> grants)
+        {
+            _context.SquadXpGrants.RemoveRange(grants);
+            await _context.SaveChangesAsync();
+        }
     }
 }

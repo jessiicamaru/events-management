@@ -40,16 +40,16 @@ namespace HabitTracker.Application.Features.Squads.Commands
             }
 
             var originalNickname = targetMembership.Nickname;
-            targetMembership.Nickname = string.IsNullOrWhiteSpace(request.NewNickname) ? null : request.NewNickname;
+            targetMembership.Nickname = SquadRules.Nickname(request.NewNickname);
             await _repository.UpdateMemberAsync(targetMembership);
 
             // Generate system message
             var callerName = callerMembership.Nickname ?? callerMembership.User?.Email?.Split('@').First() ?? "Unknown";
             var targetName = originalNickname ?? targetMembership.User?.Email?.Split('@').First() ?? "Unknown";
             
-            string systemMsgText = string.IsNullOrWhiteSpace(request.NewNickname)
+            string systemMsgText = targetMembership.Nickname == null
                 ? $"{callerName} đã gỡ biệt danh của {targetName}"
-                : $"{callerName} đã đặt biệt danh cho {targetName} là '{request.NewNickname}'";
+                : $"{callerName} đã đặt biệt danh cho {targetName} là '{targetMembership.Nickname}'";
 
             var systemMessage = new SquadChatMessage
             {

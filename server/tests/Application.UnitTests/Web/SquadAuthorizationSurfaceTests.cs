@@ -47,6 +47,7 @@ namespace HabitTracker.Application.Tests.Web
         private readonly Mock<ISquadRepository> _squads = new();
         private readonly Mock<IGroupManager> _groups = new();
         private readonly Mock<IClientProxy> _group = new();
+        private readonly SquadChatConnections _chatConnections = new();
 
         public SquadAuthorizationSurfaceTests()
         {
@@ -70,7 +71,7 @@ namespace HabitTracker.Application.Tests.Web
             var clients = new Mock<IHubCallerClients>();
             clients.Setup(c => c.Group(It.IsAny<string>())).Returns(_group.Object);
 
-            return new SocialHub(_squads.Object)
+            return new SocialHub(_squads.Object, _chatConnections)
             {
                 Context = context.Object,
                 Groups = _groups.Object,
@@ -111,6 +112,37 @@ namespace HabitTracker.Application.Tests.Web
 
             _groups.Verify(g => g.AddToGroupAsync("connection-1", SocialHub.GroupName(SquadId), It.IsAny<CancellationToken>()),
                 Times.Once);
+        }
+
+        [Theory]
+        [InlineData("   ")]
+        [InlineData(null)]
+        public async Task AnEmptyMessageIsRefused(string? message)
+        {
+            await HubFor(Member).Invoking(h => h.SendMessage(SquadId.ToString(), message!))
+                .Should().ThrowAsync<HubException>();
+            NothingWasBroadcastOrSaved();
+        }
+
+        [Fact]
+        public async Task ATooLongMessageIsRefusedInWords_NotByTheDatabase()
+        {
+            await HubFor(Member).Invoking(h => h.SendMessage(SquadId.ToString(), new string('x', SquadChatMessage.MaxMessageLength + 1)))
+                .Should().ThrowAsync<HubException>().WithMessage("*2000 characters*");
+            NothingWasBroadcastOrSaved();
+        }
+
+        [Fact]
+        public async Task JoiningTheChatIsRemembered_SoRemovalCanEndIt_AndForgottenOnDisconnect()
+        {
+            await HubFor(Member).JoinSquadGroup(SquadId.ToString());
+
+            _chatConnections.Remove(Member, SquadId).Should().Equal("connection-1");
+            _chatConnections.Remove(Member, SquadId).Should().BeEmpty("already taken out");
+
+            await HubFor(Member).JoinSquadGroup(SquadId.ToString());
+            await HubFor(Member).OnDisconnectedAsync(null);
+            _chatConnections.Remove(Member, SquadId).Should().BeEmpty();
         }
 
         [Fact]

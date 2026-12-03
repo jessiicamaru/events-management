@@ -796,6 +796,40 @@ namespace Infrastructure.Migrations
                     b.ToTable("SquadMembers");
                 });
 
+            modelBuilder.Entity("HabitTracker.Domain.Entities.SquadXpGrant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("GrantedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("SquadId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Xp")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Source");
+
+                    b.HasIndex("SquadId", "UserId", "Source")
+                        .IsUnique();
+
+                    b.ToTable("SquadXpGrants");
+                });
+
             modelBuilder.Entity("HabitTracker.Domain.Entities.UserAiSettings", b =>
                 {
                     b.Property<string>("UserId")
@@ -1172,6 +1206,17 @@ namespace Infrastructure.Migrations
                     b.Navigation("Squad");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("HabitTracker.Domain.Entities.SquadXpGrant", b =>
+                {
+                    b.HasOne("HabitTracker.Domain.Entities.Squad", "Squad")
+                        .WithMany()
+                        .HasForeignKey("SquadId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Squad");
                 });
 
             modelBuilder.Entity("HabitTracker.Domain.Entities.UserAiSettings", b =>

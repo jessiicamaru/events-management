@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using HabitTracker.Application.Common;
+using HabitTracker.Application.Features.SquadEvents.Events;
 using HabitTracker.Domain.Entities;
 using HabitTracker.Domain.Interfaces;
 using MediatR;
@@ -18,10 +19,12 @@ namespace HabitTracker.Application.Features.Squads.Commands
     public class ChangeLeaderCommandHandler : IRequestHandler<ChangeLeaderCommand>
     {
         private readonly ISquadRepository _repository;
+        private readonly IPublisher _publisher;
 
-        public ChangeLeaderCommandHandler(ISquadRepository repository)
+        public ChangeLeaderCommandHandler(ISquadRepository repository, IPublisher publisher)
         {
             _repository = repository;
+            _publisher = publisher;
         }
 
         public async Task Handle(ChangeLeaderCommand request, CancellationToken cancellationToken)
@@ -48,6 +51,9 @@ namespace HabitTracker.Application.Features.Squads.Commands
 
             await _repository.UpdateMemberAsync(callerMembership);
             await _repository.UpdateMemberAsync(targetMembership);
+
+            // Who may edit the squad's calendar changed with it; members' apps reload it.
+            await _publisher.Publish(new SquadCalendarUpdatedEvent(request.SquadId), cancellationToken);
         }
     }
 }

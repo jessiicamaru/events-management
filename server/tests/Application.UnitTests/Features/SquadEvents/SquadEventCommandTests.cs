@@ -7,6 +7,7 @@ using FluentAssertions;
 using HabitTracker.Application.Common;
 using HabitTracker.Application.Features.SquadEvents;
 using HabitTracker.Application.Features.SquadEvents.Commands;
+using HabitTracker.Application.Features.SquadEvents.Queries;
 using HabitTracker.Domain.Entities;
 using Xunit;
 using static HabitTracker.Application.Tests.Features.SquadEvents.SquadCalendarFixture;
@@ -250,6 +251,45 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
             _f.Users[Member].TotalXP.Should().Be(0);
         }
 
+        [Fact]
+        public async Task CheckIn_ShouldBeOpenForAWeek_AndNotReachBackPastIt()
+        {
+            // Every day since 21 September: a newcomer could otherwise claim XP for each of them.
+            var run = _f.DailyRun();
+
+            (await _f.Handlers.Handle(new CheckInSquadEventCommand(Member, run.Id, Monday.AddDays(-6)), CancellationToken.None))
+                .Outcome.Should().Be(SquadEventOutcome.Done, "the seventh day, counting the session's own");
+            (await _f.Handlers.Handle(new CheckInSquadEventCommand(Member, run.Id, Monday.AddDays(-7)), CancellationToken.None))
+                .Error.Should().Contain($"for {SquadEventRules.CheckInDays} days after it");
+            _f.Events.CheckIns.Should().ContainSingle();
+        }
+
+        [Fact]
+        public async Task CheckIn_ShouldRefuseASessionFromBeforeTheMemberJoined()
+        {
+            var run = _f.DailyRun();
+            _f.Members.Single(m => m.UserId == Member).JoinedAt = Utc(2026, 9, 27, 20, 0);
+
+            (await _f.Handlers.Handle(new CheckInSquadEventCommand(Member, run.Id, Monday.AddDays(-2)), CancellationToken.None))
+                .Error.Should().Contain("before you joined");
+            (await _f.Handlers.Handle(new CheckInSquadEventCommand(Member, run.Id, Monday.AddDays(-1)), CancellationToken.None))
+                .Outcome.Should().Be(SquadEventOutcome.Done, "the day they joined counts");
+            _f.Users[Member].TotalXP.Should().Be(XpRules.BaseXp);
+        }
+
+        [Fact]
+        public async Task Query_ShouldSayWhichSessionsTheCallerMayStillCheckInTo()
+        {
+            var run = _f.DailyRun();
+            _f.Members.Single(m => m.UserId == Member).JoinedAt = Utc(2026, 9, 23, 9, 0);
+
+            var sessions = await _f.Query.Handle(
+                new GetSquadEventsQuery(Member, Utc(2026, 9, 21, 0, 0), Utc(2026, 9, 30, 0, 0)), CancellationToken.None);
+
+            sessions.Where(s => s.CheckInOpen).Select(s => s.OccurrenceDate).Should().Equal(
+                "2026-09-23", "2026-09-24", "2026-09-25", "2026-09-26", "2026-09-27", "2026-09-28");
+        }
+
         [Theory]
         [InlineData(Pending)]
         [InlineData(Stranger)]
@@ -274,6 +314,19 @@ namespace HabitTracker.Application.Tests.Features.SquadEvents
             result.AwardedXp.Should().Be(7);
             _f.Users[Member].TotalXP.Should().Be(43, "the stored grant, not today's rate");
             _f.Events.CheckIns.Should().BeEmpty();
+        }
+
+        [Fact]
+        public async Task UndoCheckIn_ShouldTakeBackTheSquadsShareToo()
+        {
+            var run = _f.DailyRun();
+            await _f.Handlers.Handle(new CheckInSquadEventCommand(Member, run.Id, Monday), CancellationToken.None);
+            _f.Squad.TotalSquadXP.Should().Be(XpRules.BaseXp);
+
+            await _f.Handlers.Handle(new UndoSquadEventCheckInCommand(Member, run.Id, Monday), CancellationToken.None);
+
+            _f.Squad.TotalSquadXP.Should().Be(0);
+            _f.Grants.Should().BeEmpty();
         }
 
         [Fact]

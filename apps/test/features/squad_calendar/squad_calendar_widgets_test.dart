@@ -156,6 +156,17 @@ void main() {
       });
     });
 
+    testWidgets('a session the server no longer takes a check-in for says so, and sends nothing', (tester) async {
+      await withClock(Clock.fixed(_now), () async {
+        await openSession(tester, FakeSquadCalendarApi.session(day: DateTime(2026, 9, 20), checkInOpen: false));
+
+        expect(find.text('Too late to mark done'), findsOneWidget);
+        await tester.tap(find.text('Too late to mark done'));
+        await tester.pumpAndSettle();
+        expect(api.calls, isEmpty, reason: 'the server refuses it: past the week, or before the member joined');
+      });
+    });
+
     testWidgets('a session still to come has its tasks ticked all the same, but cannot be marked done',
         (tester) async {
       await withClock(Clock.fixed(_now), () async {

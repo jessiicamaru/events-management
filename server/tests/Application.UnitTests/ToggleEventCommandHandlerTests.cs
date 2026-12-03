@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
+using HabitTracker.Application.Common;
 using HabitTracker.Application.Features.Events.Commands;
 using HabitTracker.Application.Tests.TestDoubles;
 using HabitTracker.Domain.Entities;
@@ -27,6 +28,9 @@ namespace HabitTracker.Application.Tests
             _mockHabitRepo = new Mock<IHabitRepository>();
             _mockUserRepo = new Mock<IUserRepository>();
             _mockSquadRepo = new Mock<ISquadRepository>();
+            // No squad has had XP from these events, so an undo finds nothing to take back.
+            _mockSquadRepo.Setup(r => r.GetXpGrantsAsync(It.IsAny<string>(), It.IsAny<string>()))
+                .ReturnsAsync(new System.Collections.Generic.List<SquadXpGrant>());
 
             // Sensible empty defaults so a test only sets up what it actually cares about.
             _mockEventRepo.Setup(r => r.GetCompletedEventsForUserAsync(It.IsAny<string>()))
@@ -186,6 +190,10 @@ namespace HabitTracker.Application.Tests
             _mockUserRepo.Setup(r => r.GetByIdAsync(userId)).ReturnsAsync(user);
             _mockSquadRepo.Setup(r => r.GetSquadsByUserIdAsync(userId)).ReturnsAsync(new List<Squad> { squad });
             _mockSquadRepo.Setup(r => r.GetMembershipAsync(squadId, userId)).ReturnsAsync(membership);
+            // What completing it gave the squad, as the ledger recorded it.
+            var grant = new SquadXpGrant { SquadId = squadId, UserId = userId, Source = XpSource.Event(eventId), Xp = 12 };
+            _mockSquadRepo.Setup(r => r.GetXpGrantsAsync(userId, XpSource.Event(eventId))).ReturnsAsync(new List<SquadXpGrant> { grant });
+            _mockSquadRepo.Setup(r => r.GetSquadByIdAsync(squadId)).ReturnsAsync(squad);
 
             var command = new ToggleEventCommand(eventId, false, userId);
 
@@ -207,6 +215,7 @@ namespace HabitTracker.Application.Tests
             _mockHabitRepo.Verify(r => r.UpdateAsync(habit), Times.Once);
             _mockUserRepo.Verify(r => r.UpdateAsync(user), Times.Once);
             _mockSquadRepo.Verify(r => r.UpdateAsync(squad), Times.Once);
+            _mockSquadRepo.Verify(r => r.RemoveXpGrantsAsync(It.Is<IEnumerable<SquadXpGrant>>(g => g.Single() == grant)), Times.Once);
         }
 
         [Fact]

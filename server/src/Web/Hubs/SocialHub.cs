@@ -31,10 +31,12 @@ namespace HabitTracker.Web.Hubs
     public class SocialHub : Hub
     {
         private readonly ISquadRepository _squadRepository;
+        private readonly SquadChatConnections _chatConnections;
 
-        public SocialHub(ISquadRepository squadRepository)
+        public SocialHub(ISquadRepository squadRepository, SquadChatConnections chatConnections)
         {
             _squadRepository = squadRepository;
+            _chatConnections = chatConnections;
         }
 
         public override async Task OnConnectedAsync()
@@ -47,6 +49,12 @@ namespace HabitTracker.Web.Hubs
             await base.OnConnectedAsync();
         }
 
+        public override async Task OnDisconnectedAsync(Exception? exception)
+        {
+            _chatConnections.Disconnected(Context.ConnectionId);
+            await base.OnDisconnectedAsync(exception);
+        }
+
         /// <summary>The SignalR group of a squad, spelt one way whatever the client sent.</summary>
         public static string GroupName(Guid squadId) => $"Squad_{squadId}";
 
@@ -55,6 +63,8 @@ namespace HabitTracker.Web.Hubs
             var squadGuid = await RequireMembershipAsync(squadId);
 
             await Groups.AddToGroupAsync(Context.ConnectionId, GroupName(squadGuid));
+            // Remembered so that leaving the squad, or being removed, takes this connection out.
+            _chatConnections.Joined(Context.ConnectionId, CallerId!, squadGuid);
         }
 
         public async Task SendPoke(string squadId, string targetUserId)
@@ -86,11 +96,18 @@ namespace HabitTracker.Web.Hubs
             var squadGuid = await RequireMembershipAsync(squadId);
             var senderId = CallerId!;
 
+            var text = message?.Trim() ?? string.Empty;
+            if (text.Length == 0 || text.Length > SquadChatMessage.MaxMessageLength)
+            {
+                // Refused here, in words, rather than by the database's length limit as an opaque error.
+                throw new HubException($"A message must have 1 to {SquadChatMessage.MaxMessageLength} characters.");
+            }
+
             var msg = new SquadChatMessage
             {
                 SquadId = squadGuid,
                 SenderUserId = senderId,
-                Message = message,
+                Message = text,
                 SentAt = DateTime.UtcNow,
                 IsSystemMessage = false
             };

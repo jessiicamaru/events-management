@@ -1,6 +1,8 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using HabitTracker.Application.Features.SquadEvents.Events;
+using HabitTracker.Application.Features.Squads.Events;
 using HabitTracker.Domain.Entities;
 using HabitTracker.Domain.Interfaces;
 using MediatR;
@@ -14,13 +16,20 @@ namespace HabitTracker.Application.Features.Squads.Commands
         public string UserId { get; set; } = string.Empty;
     }
 
+    /// <summary>
+    /// The caller leaves the squad. A leader hands the squad to the member who has been in it
+    /// longest; the last member to leave takes the squad with them, since a squad nobody belongs to
+    /// can never be led, joined through approval or deleted again.
+    /// </summary>
     public class LeaveSquadCommandHandler : IRequestHandler<LeaveSquadCommand>
     {
         private readonly ISquadRepository _repository;
+        private readonly IPublisher _publisher;
 
-        public LeaveSquadCommandHandler(ISquadRepository repository)
+        public LeaveSquadCommandHandler(ISquadRepository repository, IPublisher publisher)
         {
             _repository = repository;
+            _publisher = publisher;
         }
 
         public async Task Handle(LeaveSquadCommand request, CancellationToken cancellationToken)
@@ -29,21 +38,30 @@ namespace HabitTracker.Application.Features.Squads.Commands
             if (membership == null) throw new Exception("You are not a member of this squad");
 
             var members = await _repository.GetSquadMembersAsync(request.SquadId);
-            var approvedMembers = members.Where(m => m.IsApproved).ToList();
+            var others = members.Where(m => m.IsApproved && m.UserId != request.UserId).ToList();
 
-            if (membership.Role == SquadMember.LeaderRole && approvedMembers.Count(m => m.Role == SquadMember.LeaderRole) == 1)
+            if (membership.IsApproved && others.Count == 0)
             {
-                // If this is the only leader, transfer leader to another approved member if any, or delete squad
-                var nextLeader = approvedMembers.FirstOrDefault(m => m.UserId != request.UserId);
-                if (nextLeader != null)
-                {
-                    nextLeader.Role = SquadMember.LeaderRole;
-                    await _repository.UpdateMemberAsync(nextLeader);
-                }
-                // (Optional: If no members left, Squad will just be empty or we could delete it, but removing member is fine)
+                // Pending requests go with it: nobody would be left to answer them.
+                await _repository.DeleteSquadAsync(request.SquadId);
+                await _publisher.Publish(
+                    new SquadMembersRemovedEvent(request.SquadId, members.Select(m => m.UserId).ToList()), cancellationToken);
+                return;
+            }
+
+            var leaderChanged = false;
+            if (membership.Role == SquadMember.LeaderRole && others.All(m => m.Role != SquadMember.LeaderRole))
+            {
+                var nextLeader = others.OrderBy(m => m.JoinedAt).First();
+                nextLeader.Role = SquadMember.LeaderRole;
+                await _repository.UpdateMemberAsync(nextLeader);
+                leaderChanged = true;
             }
 
             await _repository.RemoveMemberAsync(request.SquadId, request.UserId);
+            await _publisher.Publish(new SquadMembersRemovedEvent(request.SquadId, new[] { request.UserId }), cancellationToken);
+            // The new leader may now edit the calendar, and their app should show it.
+            if (leaderChanged) await _publisher.Publish(new SquadCalendarUpdatedEvent(request.SquadId), cancellationToken);
         }
     }
 }
