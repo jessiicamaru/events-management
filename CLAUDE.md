@@ -8,7 +8,7 @@ Monorepo with two independently-built apps:
 
 - `apps/` — Flutter client (Dart SDK ^3.11.5), feature-first, Riverpod + codegen.
 - `server/` — .NET 10 backend (`HabitTracker.slnx`), Clean Architecture + MediatR/CQRS, PostgreSQL via EF Core.
-- `docs/` — see `docs/README.md`, the index: what each document is and whether it still matches the code. `google-calendar-sync-architecture.md` and `stale-while-revalidate-sync.md` explain the most intricate subsystem; read them before touching sync. Code-review reports live in `docs/review-code-reports/`, the template they follow is in `docs/review-code-convention/`, and the original planning documents — intent, not current behaviour — are in `docs/archive/`. Demo screenshots and recordings are in `docs/evidence/`.
+- `docs/` — see `docs/README.md`, the index: what each document is and whether it still matches the code. `google-calendar-sync-architecture.md` and `stale-while-revalidate-sync.md` explain the most intricate subsystem; read them before touching sync. The code-review template is in `docs/review-code-convention/`, and the original planning documents — intent, not current behaviour — are in `docs/archive/`. Demo screenshots and recordings are in `docs/evidence/`.
 - `docker-compose.yml` — ngrok tunnel only, exposing `localhost:5000` on a fixed domain so Google Calendar webhooks can reach a local backend.
 
 ## Commands

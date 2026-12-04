@@ -39,7 +39,7 @@ A change is done when all of these hold, and the evidence is in the PR:
 ## 4. Review
 
 Every branch is reviewed in rounds, following `docs/review-code-convention/CODE_REVIEW_TEMPLATE_EN.md`.
-The report goes in `docs/review-code-reports/review-<branch>.md`. Each round verifies the previous
+Each round verifies the previous
 round's claims itself instead of trusting them, fixes are committed, and the next round reviews those
 fixes. A branch is ready when a round finds nothing blocking.
 

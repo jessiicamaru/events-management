@@ -33,8 +33,7 @@ wins are: no new data collection, no schema change, just a query and a chart.
 that loaded the whole `Events` table into memory to compute one number. Analytics is exactly
 where that instinct returns. Every panel must be a `GROUP BY` in Postgres returning a handful
 of rows — never "fetch events, aggregate in C#". If a panel gets slow, add a nightly rollup
-table; do not write a cleverer in-memory loop. See
-`docs/review-code-reports/review-main-codebase-audit.md` findings 1 and 4.
+table; do not write a cleverer in-memory loop.
 
 ---
 
@@ -355,7 +354,7 @@ scope, so a leader cannot move a squad's rows onto a private category.
 A third door, found while writing that rule down: the SignalR hub (`SocialHub`) checked no membership
 at all, so any signed-in user holding a squad id could join its live chat and post into it. Every hub
 method now requires approved membership of the squad it names, and pokes and reactions an approved
-target. PR #27; review report `review-squad-category-authorization.md`, rounds 3–4.
+target. PR #27.
 
 ### ⚪ 5.6 Audit the never-reviewed backend
 
@@ -396,7 +395,7 @@ dashboard counts every day of a series (2.0). Since `fix/split-off-day-safety` t
 allows one event per day of a series, so two devices touching the same day at once no
 longer create two copies of it.
 
-Still open, in `docs/review-code-reports/review-home-page.md`: MEDIUM 5 is half-open —
+Still open: integration coverage is half there —
 the repository SQL and the inbound Google sync path still have no integration test, and
 this area keeps gaining code that only a live run covers. LOW: after a task is ticked, the
 details dialog still acts on the series (8); the edit sheet ticks the series' task template

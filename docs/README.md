@@ -19,11 +19,7 @@ Start here. Each entry says what the document is for and whether it still descri
 
 | Folder | What it is |
 | --- | --- |
-| [`review-code-convention/`](review-code-convention/) | The template every review follows: rounds, severities, measure-don't-infer, negative controls |
-| [`review-code-reports/`](review-code-reports/) | One report per branch or audit, newest round at the top of each file. `review-main-codebase-audit.md` is the whole-codebase audit; the rest are per branch |
-
-The reports are worth reading before starting in an area: they list what is known to be
-wrong and deliberately not fixed yet, with the reasoning.
+| [`review-code-convention/`](review-code-convention/) | The template every code review follows: rounds, severities, measure-don't-infer, negative controls |
 
 ## Archive
 
