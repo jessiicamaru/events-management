@@ -33,8 +33,8 @@ lib/
   core/        cross-cutting: network (Dio, SignalR), routing (go_router), localization,
                notifications, theme, shared providers and widgets
   features/    one folder per feature, each split into domain/ and presentation/
-    auth/  calendar/  focus_session/  habits/  home/  home_widget/
-    pomodoro/  profile/  settings/  squads/
+    assistant/  auth/  calendar/  focus_session/  habits/  home/  home_widget/
+    pomodoro/  profile/  settings/  squad_calendar/  squads/
 test/          mirrors lib/
 integration_test/
 ```

@@ -1,6 +1,6 @@
 # Code review: `feat/streak-at-risk`
 
-Base: `13b0f52` (local `main`, merge of PR #26) · Reviewed by: Claude Code
+Base: `13b0f52` (local `main`, merge of PR #24) · Reviewed by: Claude Code
 
 | Round | Commit | Date | Outcome |
 | --- | --- | --- | --- |

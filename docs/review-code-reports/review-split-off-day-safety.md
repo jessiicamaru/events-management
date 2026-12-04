@@ -1,6 +1,6 @@
 # Code review: `fix/split-off-day-safety`
 
-Base: `78e7d8f` (local `main`, merge of PR #25) · Reviewed by: Claude Code (2 of 5 parallel reviewers finished; the other 3 lenses were run by the consolidating pass)
+Base: `78e7d8f` (local `main`, merge of PR #23) · Reviewed by: Claude Code (2 of 5 parallel reviewers finished; the other 3 lenses were run by the consolidating pass)
 
 | Round | Commit | Date | Outcome |
 | --- | --- | --- | --- |
@@ -170,7 +170,7 @@ No secret was added to a tracked file, and `EnableSensitiveDataLogging` appears 
 
 *Introduced, by reading.* The ranking in `…AddOneEventPerSeriesDayIndex.cs:41-45` ends with
 `"CreatedAt" DESC`, so it keeps the newest copy, while `EventRepository.GetOccurrenceChildAsync`
-(`:40`) reads with `OrderBy(e => e.CreatedAt)` — the oldest. Since PR #25, ticks have therefore
+(`:40`) reads with `OrderBy(e => e.CreatedAt)` — the oldest. Since PR #23, ticks have therefore
 gone to a copy the migration deletes. Ticked tasks are not in the ranking at all, and they go
 with the row (`ON DELETE CASCADE`). **Fix:** count ticked tasks in the ranking and break ties by
 the oldest.

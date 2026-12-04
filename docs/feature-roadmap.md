@@ -3,7 +3,7 @@
 Idea backlog for the Habit Tracker, with enough grounding that each item can be picked up
 without re-deriving it. Ordered by value ÷ effort within each section, not by excitement.
 
-**Last updated:** 2026-09-28 · **Status key:** 🟢 done · 🟡 in progress · ⚪ not started
+**Last updated:** 2026-12-04 · **Status key:** 🟢 done · 🟡 in progress · ⚪ not started
 
 **AI: one assistant, nothing else.** A chat assistant that reads the user's calendar and
 proposes changes to it — new sessions, or moving or deleting one session — which the user
@@ -26,10 +26,10 @@ wins are: no new data collection, no schema change, just a query and a chart.
 | `Habit.TargetDays` | habit editor (1=Mon … 7=Sun) | used to suggest scheduling only | "You keep Mon–Wed 90%, Friday 20%" |
 | `Event.StartTime` hour | every event | — | "85% of your 7am sessions finish; 40% of evening ones" |
 | `Event.RecurrenceExceptionDates` | skipping an occurrence | rendering only | which occurrences get skipped, and when in the week |
-| `Event.AwardedXp` | added 2026-09-09 (PR #23) | XP refunds | per-event effort signal over time |
+| `Event.AwardedXp` | added 2026-09-09 (PR #21) | XP refunds | per-event effort signal over time |
 | `Event.CreatedAt` vs `StartTime` | every event | — | how far ahead this user plans |
 
-⚠️ **Hard constraint for anything in the Analytics section.** PR #23 fixed several handlers
+⚠️ **Hard constraint for anything in the Analytics section.** PR #21 fixed several handlers
 that loaded the whole `Events` table into memory to compute one number. Analytics is exactly
 where that instinct returns. Every panel must be a `GROUP BY` in Postgres returning a handful
 of rows — never "fetch events, aggregate in C#". If a panel gets slow, add a nightly rollup
@@ -45,8 +45,8 @@ should come before charts.
 
 ### 🟢 1.1 Event reminders (local notifications)
 
-**Done — PR #24.** See `docs/notifications-and-reminders.md` for the design, the Android
-permission matrix, and how to test it on an emulator. PR #25 fixed two gaps found later:
+**Done — PR #22.** See `docs/notifications-and-reminders.md` for the design, the Android
+permission matrix, and how to test it on an emulator. PR #23 fixed two gaps found later:
 reminder edits were dropped by the update endpoint, and browsing the calendar to another
 month cancelled every pending reminder.
 
@@ -55,7 +55,7 @@ No server, no FCM, works offline.
 
 ### 🟢 1.2 Streak-at-risk nudge
 
-**Done — PR #27.** A habit counts as at risk when its streak is
+**Done — PR #25.** A habit counts as at risk when its streak is
 alive, it has an unfinished occurrence today, and the local time has passed
 `AppConstants.streakAtRiskHour` (20:00). `StreakAtRisk.evaluate` decides it, Home shows a
 card above the agenda, and `StreakNudgePlanner` schedules one notification per evening at
@@ -89,7 +89,9 @@ writing new ones.
 ### ⚪ 1.4 Squad challenges
 
 Time-boxed team goals ("the squad logs 100 sessions this month") on top of the squad XP that
-already exists. Squads currently have infrastructure but little to actually do together.
+already exists. Squads now have a shared calendar — leader-run sessions, check-ins that earn
+squad XP, per-member task ticks and a group chat (see *Squad calendars* in `CLAUDE.md`); a
+challenge would add a goal across those sessions.
 
 - Needs a `SquadChallenge` entity: goal metric, target, window, progress.
 - Reuse `TotalSquadXP` accounting rather than inventing a second scoring path.
@@ -105,7 +107,7 @@ Read the hard constraint above before starting any of these.
 `GET /api/v1/analytics/summary?days=N` → per-day one-off scheduled / completed and focus
 minutes, one `GROUP BY` in Postgres (plan: `HashAggregate`), same UTC+7 day boundary as
 streaks. Shown on the home screen as three tiles and a 14-day focus-time bar chart. Done in
-PR #25.
+PR #23.
 
 Limits worth knowing before building on it:
 
@@ -124,7 +126,7 @@ Limits worth knowing before building on it:
 
 ### 🟢 2.1 Plan vs actual time
 
-**Done — PR #28.** `GET /api/v1/analytics/plan-vs-actual?days=N` → three aggregates in
+**Done — PR #26.** `GET /api/v1/analytics/plan-vs-actual?days=N` → three aggregates in
 Postgres (one joining `Habits`, one joining `EventCategories`, and the totals with no join),
 shown on Home under the activity card: the totals as a sentence, then a bar per habit with
 how far over or under it ran, and the same sessions by category behind a tap.
@@ -178,7 +180,14 @@ the chart is half-built. Answers "is my life drifting".
 
 ## 3. Scheduling
 
-### ⚪ 3.1 Smart scheduling suggestion
+### 🟡 3.1 Smart scheduling suggestion
+
+**Partly built, through the assistant.** `propose_schedule` takes the windows the user names and
+picks the start in each that clashes least with their booked sessions over the next 14 days
+(`Scheduling/SchedulePlanner`), and the user adds the result with one tap. Still missing: it does
+not rank by the user's best hours from 2.2, and it does not see squad sessions (5.9).
+
+The original idea:
 
 "When should I do this habit?" = free slots in the calendar (Google Calendar events already
 sync in) ∩ the user's historically best completion hour (2.2). Two queries and a sort; reads
@@ -308,13 +317,13 @@ the source.
 
 ### ⚪ 5.4 Rotate the leaked credentials
 
-The Google `ClientSecret` and ngrok token removed from the working tree in PR #23 are still
+The Google `ClientSecret` and ngrok token removed from the working tree in PR #21 are still
 valid and still in git history. Removing them did not revoke them. Rotate by hand in the
 Google Cloud console and the ngrok dashboard.
 
 ### 🟢 5.5 Squad category authorization
 
-**Done — PR #29.** The untraced PUT/DELETE blast radius
+**Done — PR #27.** The untraced PUT/DELETE blast radius
 turned out to be the worst part. Measured against a running server with two throwaway
 accounts, before the fix any signed-in caller could:
 
@@ -346,7 +355,7 @@ scope, so a leader cannot move a squad's rows onto a private category.
 A third door, found while writing that rule down: the SignalR hub (`SocialHub`) checked no membership
 at all, so any signed-in user holding a squad id could join its live chat and post into it. Every hub
 method now requires approved membership of the squad it names, and pokes and reactions an approved
-target. PR #29; review report `review-squad-category-authorization.md`, rounds 3–4.
+target. PR #27; review report `review-squad-category-authorization.md`, rounds 3–4.
 
 ### ⚪ 5.6 Audit the never-reviewed backend
 
@@ -376,7 +385,7 @@ so nothing maintains them. Before starting §2, decide whether to recover that m
 
 ### 🟢 5.6c Repeating events shared one state across every day
 
-Fixed in PR #25. Tasks and completion were stored against the series id, which every day
+Fixed in PR #23. Tasks and completion were stored against the series id, which every day
 shares: ticking a task on Monday ticked it on every day, and finishing one session
 completed the whole series — hiding it from "up next" and stopping its reminders. A day is
 now split off into its own event (with a copy of the series' tasks) the first time it is
@@ -407,9 +416,33 @@ The webhook and SWR paths swallow exceptions into `Console.WriteLine` inside fir
 `Task.Run`. If Google sync breaks in production there is no signal — which matches the
 "sometimes works" symptom the sync docs describe. Use `ILogger`.
 
+### ⚪ 5.9 The assistant does not see squad sessions
+
+`propose_schedule` and `propose_change` read the user's calendar through `GetEventsQuery`, which
+returns personal events only. A squad session is a `SquadEvent`, so the planner treats its hour as
+free. Seen while recording the demo (2026-12-04): asked for a daily guitar slot, the assistant
+offered 19:00 as clashing on one day only, while the squad's "Luyện Speaking cùng nhóm" runs
+every day at 19:00. Feed the planner the user's squad sessions for the same range (the squad
+calendar query already expands series), and let `get_events` list them so the model can say so.
+
+### ⚪ 5.10 UI defects seen while recording the demo
+
+Found on an Android emulator on 2026-12-03/04; none is fixed yet.
+
+- **The assistant button covers the send button in squad chat.** `AssistantFab` sits over the
+  right end of the message field; only a sliver of the send button can be tapped.
+- **The assistant's empty chat says it cannot change the calendar** ("Hiện mình chưa thay đổi
+  được gì trên lịch"), which stopped being true when proposals arrived. The string is in
+  `core/localization/locale_provider.dart`.
+- **Status-bar icons are white on the light theme**, so the clock and battery are barely visible.
+- **The calendar's date badge can show the wrong day** — on 4 December, after a fresh start, the
+  week view's badge read 3 while the columns marked the 4th as today.
+- **Three overlapping sessions overflow their tiles** in the week view; a debug build draws the
+  yellow-and-black overflow stripes on them.
+
 ### 🟢 5.8 Inbound sync deleted synced events outside its window
 
-**Done — PR #32.** Found while rewriting the sync documentation, by reading
+**Done — PR #28.** Found while rewriting the sync documentation, by reading
 `SyncEventsAsync`. The sync lists one window of Google's calendar (by default 7 days back to 14 days
 ahead, or the range being browsed) but its removal step treated *every* synced local event missing
 from that list as deleted. It also read only the first page of the list. So each sync deleted the
@@ -433,9 +466,9 @@ windowEnd)`, would not have been enough: that query returns every split-off day 
 
 One loop at a time beats five disconnected features:
 
-1. ~~**1.1 reminders**~~ — done (PR #24)
-2. ~~**1.2 streak-at-risk**~~ — done (PR #27)
-3. ~~**2.1 plan vs actual**~~ — done (PR #28)
+1. ~~**1.1 reminders**~~ — done (PR #22)
+2. ~~**1.2 streak-at-risk**~~ — done (PR #25)
+3. ~~**2.1 plan vs actual**~~ — done (PR #26)
 4. **2.2 weekday/hour rates** — unlocks 1.2's threshold and 3.1
 5. **1.3 weekly review** — wraps 2.1 and 2.2 into a habit of its own
 

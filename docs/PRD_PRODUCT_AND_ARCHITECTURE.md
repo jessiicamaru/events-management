@@ -6,7 +6,10 @@
 ### Core Value Propositions
 1. **Habit & Event Scheduling**: Plan daily habits and map them into clear time slots on an interactive calendar.
 2. **Progress & Analytics Tracking**: Monitor habit completion rates and daily summaries.
-3. **Cross-Platform Experience**: Built with Flutter for a responsive and consistent user experience across Web, Desktop, and Mobile.
+3. **Calendar Assistant**: A chat assistant that answers from the user's own calendar and proposes sessions, moves and deletions, which change nothing until the user confirms them.
+4. **Squads**: Small groups with a shared calendar, check-ins that earn squad XP, per-member task ticks and a group chat.
+5. **Google Calendar Sync**: Two-way sync between the app's events and the user's Google Calendar.
+6. **Cross-Platform Experience**: Built with Flutter for a responsive and consistent user experience across Web, Desktop, and Mobile.
 
 ---
 
@@ -16,7 +19,7 @@ The system is designed with a clean, decoupled architecture separating the Flutt
 
 ```mermaid
 graph TD
-    Client[Flutter Multi-Platform App] -->|.NET REST API| Backend[.NET 9 Web API]
+    Client[Flutter Multi-Platform App] -->|.NET REST API| Backend[.NET 10 Web API]
     Backend -->|EF Core PostgreSQL| DB[(PostgreSQL Database)]
 ```
 
@@ -29,11 +32,11 @@ graph TD
 * **State Management**: Flutter Riverpod (`AsyncNotifier`, `FutureProvider`).
 * **UI Components**: Modern responsive design tokens and component styling.
 
-### 3.2. Core Backend: .NET 9 Web API (`/server`)
+### 3.2. Core Backend: .NET 10 Web API (`/server`)
 * **Architecture Pattern**: Clean Architecture + CQRS with MediatR.
-* **Database & ORM**: PostgreSQL + Entity Framework Core 9.
+* **Database & ORM**: PostgreSQL + Entity Framework Core 10.
 * **Key Modules**:
-  - `HabitTracker.Domain`: Entities (`Habit`, `Event`).
+  - `HabitTracker.Domain`: Entities (`Habit`, `Event`, `Squad`, `SquadEvent`, `AssistantProposal`, …) and repository interfaces.
   - `HabitTracker.Application`: Use cases, Commands & Queries for Habits and Events.
   - `HabitTracker.Infrastructure`: EF Core DbContext & Persistence Repositories.
-  - `HabitTracker.Web`: REST Endpoints & Web API Controllers.
+  - `HabitTracker.Web`: Minimal API endpoint groups and the SignalR hubs (`/socialHub`, `/assistantHub`).
