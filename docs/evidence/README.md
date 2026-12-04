@@ -1,8 +1,8 @@
 # Demo evidence
 
 Screenshots and screen recordings of the app running on an Android emulator (`pixel`,
-1080×2400) against a local .NET 10 backend and PostgreSQL, captured on 3 December 2026
-from the code on `main` (`e94be90`). The app is in Vietnamese.
+1080×2400) against a local .NET 10 backend and PostgreSQL, captured on 3–4 December 2026
+from code identical to `main` (`e94be90`). The app is in Vietnamese.
 
 **The data is demo data.** The accounts (Minh Anh, Quốc Huy, Thu Hà), their habits, history,
 XP and streaks, and the squad "Nhóm IELTS 7.0" were created for this demo; no real user's
@@ -19,11 +19,11 @@ GitHub plays these on the file's own page.
 | Video | Length | What it shows |
 |---|---|---|
 | [01-overview](videos/01-overview.mp4) | 39 s | Home, calendar, habits and squad tabs |
-| [02-assistant-stats](videos/02-assistant-stats.mp4) | 16 s | Asking the assistant which habit is missed most, and when |
-| [03-assistant-proposal](videos/03-assistant-proposal.mp4) | 30 s | Asking for a daily guitar session; the assistant offers times and their clashes |
-| [04-assistant-add-to-calendar](videos/04-assistant-add-to-calendar.mp4) | 52 s | Adding the proposal, then asking to move a session |
-| [05-assistant-move-event](videos/05-assistant-move-event.mp4) | 28 s | Confirming the move and seeing it on the calendar |
-| [06-squad-check-in](videos/06-squad-check-in.mp4) | 44 s | Squad event: ticking tasks, checking in (+10 XP), opening the group chat |
+| [02-assistant-stats](videos/02-assistant-stats.mp4) | 16 s | Asking the assistant which habit is missed most, and on which days |
+| [03-assistant-proposal](videos/03-assistant-proposal.mp4) | 23 s | Asking for a daily guitar session before 8:00; the assistant proposes 07:00, which clashes with nothing |
+| [04-assistant-add-to-calendar](videos/04-assistant-add-to-calendar.mp4) | 37 s | Adding the proposal; the new sessions appear on the calendar at 07:00 |
+| [05-assistant-move-event](videos/05-assistant-move-event.mp4) | 79 s | Asking to move Monday's Deep work to 14:00, confirming, and finding it on the calendar |
+| [06-squad-check-in](videos/06-squad-check-in.mp4) | 73 s | Squad event: ticking tasks, checking in (+10 XP), then sending a message in the group chat |
 
 ## Screenshots
 
@@ -41,9 +41,10 @@ GitHub plays these on the file's own page.
 | Assistant: habit statistics | [10-assistant-stats](images/10-assistant-stats.png) |
 | Assistant: schedule proposals | [11-assistant-proposal](images/11-assistant-proposal.png) |
 | Assistant: proposal added | [12-assistant-added](images/12-assistant-added.png) |
+| Calendar with the new guitar sessions (07:00) | [13-calendar-after-add](images/13-calendar-after-add.png) |
 | Assistant: proposing a move | [14-assistant-move](images/14-assistant-move.png) |
 | Assistant: move applied | [15-assistant-moved](images/15-assistant-moved.png) |
-| Calendar after the move (4 December, 14:00) | [16-calendar-after-move](images/16-calendar-after-move.png) |
+| Calendar after the move (Monday 7 December, 14:00) | [16-calendar-after-move](images/16-calendar-after-move.png) |
 | Squad: XP and shared calendar | [17-squad-detail](images/17-squad-detail.png) |
 | Squad: checked in, +10 XP | [18-squad-checkin](images/18-squad-checkin.png) |
 | Squad event: tasks and who is done | [19-squad-event-done](images/19-squad-event-done.png) |

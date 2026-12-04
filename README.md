@@ -17,7 +17,7 @@ A multi-platform habit tracking and scheduling system powered by **Flutter** and
 
 ## 📸 Demo
 
-Captured on an Android emulator on 3 December 2026. The accounts, habits and history are
+Captured on an Android emulator on 3–4 December 2026. The accounts, habits and history are
 **demo data** created for these captures; the assistant's replies are real, unedited model
 answers on that data. Everything is indexed in [`docs/evidence/`](./docs/evidence/README.md).
 
