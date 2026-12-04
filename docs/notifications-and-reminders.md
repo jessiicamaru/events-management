@@ -1,6 +1,6 @@
 # Local notifications: event reminders and the streak nudge
 
-Roadmap items 1.1 (event reminders, PR #24) and 1.2 (the evening streak nudge, PR #27). Both are
+Roadmap items 1.1 (event reminders, PR #22) and 1.2 (the evening streak nudge, PR #25). Both are
 planned on the device; the streak nudge has its own section below.
 
 Schedules on-device notifications before an event starts. **No server, no Firebase, no

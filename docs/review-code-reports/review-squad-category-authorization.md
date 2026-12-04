@@ -1,6 +1,6 @@
 # Code review: `fix/squad-category-authorization`
 
-Base: `407e705` (`main`, merge of PR #28) · Reviewed by: Claude Code
+Base: `407e705` (`main`, merge of PR #26) · Reviewed by: Claude Code
 
 | Round | Commit | Date | Outcome |
 | --- | --- | --- | --- |

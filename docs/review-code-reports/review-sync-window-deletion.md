@@ -1,6 +1,6 @@
 # Code review: `fix/sync-window-deletion`
 
-Base: `c3cc04e` (`main`, merge of PR #31) · Reviewed by: Claude Code
+Base: `c3cc04e` (`main`) · Reviewed by: Claude Code
 
 | Round | Commit | Date | Outcome |
 | --- | --- | --- | --- |

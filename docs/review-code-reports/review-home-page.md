@@ -1,6 +1,6 @@
 # Code review: `feat/home-page`
 
-Base: `0347d45` (local `main`, merge of PR #24) · Reviewed by: Claude Code (5 parallel reviewers + consolidating verification pass)
+Base: `0347d45` (local `main`, merge of PR #22) · Reviewed by: Claude Code (5 parallel reviewers + consolidating verification pass)
 
 | Round | Commit | Date | Outcome |
 | --- | --- | --- | --- |
@@ -8,7 +8,7 @@ Base: `0347d45` (local `main`, merge of PR #24) · Reviewed by: Claude Code (5 p
 | 2 | `867cc20` fix(events): address review round 1 | 2026-09-11 | HIGH and 3 MEDIUM closed, 1 MEDIUM half-closed (integration tests); LOWs open; new: 1 LOW, 2 INFO — **no HIGH; one MEDIUM half-open** |
 
 > Base is local `main`, not `origin/main`: the remote was unreachable from this network
-> (`git fetch` timed out on port 443). Local `main` is the PR #24 merge pulled on 2026-09-10,
+> (`git fetch` timed out on port 443). Local `main` is the PR #22 merge pulled on 2026-09-10,
 > and `git log main..HEAD` shows exactly the 5 commits of this branch, so the diff is the
 > branch's real scope.
 

@@ -20,7 +20,7 @@ The project adheres to **Clean Code Standards** and automated testing.
 ```
 / (Root)
 ├── server/
-│   └── .NET 9 Web API
+│   └── .NET 10 Web API
 └── apps/
     └── Flutter Multi-Platform App
 ```
