@@ -121,8 +121,8 @@ export GITHUB_TOKEN=github_pat_...
 
 **Never write the token into `.mcp.json` itself.** `${GITHUB_TOKEN}` is expanded at
 load time, which keeps the secret out of git. If you must inline it for a quick test,
-add `.mcp.json` to `.gitignore` first — this repo has already leaked credentials once
-(see `docs/review-code-reports/`), so treat this as a hard rule.
+add `.mcp.json` to `.gitignore` first — this repo has already leaked credentials once,
+so treat this as a hard rule.
 
 Restart Claude Code, then confirm `mcp__github__*` tools appear.
 

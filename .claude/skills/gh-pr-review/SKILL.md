@@ -81,8 +81,7 @@ Run all unless `--lens` narrows it.
 | `quality` | Duplication, magic numbers/strings, oversized widgets or handlers, project-rule violations (see `.agents/rules/project-rules.md`). |
 | `docs` | Code/doc drift: does this change make a doc in `docs/`, the README or `CLAUDE.md` wrong? |
 
-**Repo-specific things worth checking every time**, because they have all bitten before
-(see `docs/review-code-reports/`):
+**Repo-specific things worth checking every time**, because they have all bitten before:
 
 - A handler writing several entities without `IUnitOfWork.ExecuteInTransactionAsync` —
   every repository method calls `SaveChangesAsync` itself, so N calls = N transactions.
