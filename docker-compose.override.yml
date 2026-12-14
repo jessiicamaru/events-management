@@ -1,0 +1,116 @@
+# Local development stack: PostgreSQL, pgAdmin and the ngrok tunnel.
+#
+# Docker Compose merges this file into docker-compose.yml automatically, so
+# `docker compose up -d` brings up all three. Name the services
+# (`docker compose up -d postgres pgadmin`) when you don't need the tunnel: it needs
+# NGROK_AUTHTOKEN and NGROK_DOMAIN in .env, and a free ngrok account allows one session.
+#
+# The database starts empty. The backend applies the EF Core migrations itself when it
+# starts (ApplicationDbContextInitialiser), so there is no schema to load by hand.
+#
+# Host port is 5433, not 5432, so the stack does not clash with a PostgreSQL installed
+# on the machine. Inside the compose network the port is still 5432.
+#
+#   connection string:  Host=localhost;Port=5433;Database=habit-tracker;Username=postgres;Password=123456
+#   pgAdmin:            http://localhost:5050
+#   ngrok inspector:    http://localhost:4040
+#
+# Every value above can be changed in .env (see .env.example). These defaults are for a
+# local machine only.
+
+services:
+
+  # Google will only POST webhooks to a public HTTPS URL, so a locally-run backend is
+  # unreachable without this tunnel: it forwards the reserved ngrok domain to host port
+  # 5000, where `dotnet run --project src/Web/` listens. NGROK_DOMAIN must match
+  # GoogleCalendar:WebhookBaseUrl in appsettings.Development.json.
+  tunnel:
+    # `command` replaces the base file's rather than merging, so the forwarding address
+    # and the domain are repeated here. --url is the newer name of --domain.
+    command:
+      - http
+      - host.docker.internal:5000
+      - --url=${NGROK_DOMAIN:?set NGROK_DOMAIN in .env - see .env.example}
+      - --config
+      - /etc/ngrok.yml
+    configs:
+      # Binds the traffic inspector to 0.0.0.0 so it can be published below; by default
+      # it listens on 127.0.0.1 inside the container, out of the host's reach.
+      - source: ngrok_config
+        target: /etc/ngrok.yml
+    ports:
+      # Every request Google made, with its body, replayable. The first place to look
+      # when a calendar change does not reach the app.
+      - "${NGROK_INSPECTOR_PORT:-4040}:4040"
+    # The base file says `always`, which restarts the tunnel whenever Docker starts.
+    # `unless-stopped` leaves a deliberate `docker compose stop tunnel` stopped.
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16
+    container_name: habit_tracker_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-123456}
+      # The backend expects the database to be named habit-tracker.
+      POSTGRES_DB: ${POSTGRES_DB:-habit-tracker}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-habit-tracker}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: habit_tracker_pgadmin
+    restart: unless-stopped
+    environment:
+      # pgAdmin rejects reserved TLDs such as .local and crash-loops on startup.
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin}
+      # Local-only tool: skip the login screen and the master password prompt.
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+    ports:
+      - "${PGADMIN_PORT:-5050}:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    configs:
+      # Pre-registers the habit-tracker connection so there is nothing to fill in by hand.
+      - source: pgadmin_servers
+        target: /pgadmin4/servers.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+configs:
+  ngrok_config:
+    content: |
+      version: "3"
+      agent:
+        web_addr: 0.0.0.0:4040
+  pgadmin_servers:
+    content: |
+      {
+        "Servers": {
+          "1": {
+            "Name": "habit-tracker (local docker)",
+            "Group": "Servers",
+            "Host": "postgres",
+            "Port": 5432,
+            "MaintenanceDB": "${POSTGRES_DB:-habit-tracker}",
+            "Username": "${POSTGRES_USER:-postgres}",
+            "SSLMode": "prefer"
+          }
+        }
+      }
+
+volumes:
+  postgres_data:
+  pgadmin_data:
