@@ -240,6 +240,3 @@ server/src/Web/appsettings.Local.json
 
 /local-dev
 
-# Local-only Docker stack (postgres + pgAdmin) for development. Pairs with /local-dev,
-# which holds the database dump it restores.
-docker-compose.override.yml

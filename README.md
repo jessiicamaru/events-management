@@ -61,6 +61,66 @@ answers on that data. Everything is indexed in [`docs/evidence/`](./docs/evidenc
 
 ## 🚀 Quick Start (Local Development)
 
+### 0. Start the database (Docker)
+
+`docker-compose.yml` and `docker-compose.override.yml` together bring up the local stack:
+
+| Service | Address | Notes |
+|---|---|---|
+| `postgres` | `localhost:5433` | PostgreSQL 16, database `habit-tracker`, user `postgres`, password `123456` |
+| `pgadmin` | http://localhost:5050 | No login; the `habit-tracker` connection is already registered |
+| `tunnel` | http://localhost:4040 (inspector) | ngrok tunnel for Google Calendar webhooks; needs `.env` |
+
+```bash
+docker compose up -d postgres pgadmin   # database only
+docker compose up -d                    # database + ngrok tunnel (copy .env.example to .env first)
+docker compose stop                     # stop, data kept
+docker compose down -v                  # stop and delete the data
+```
+
+Ports and passwords can be changed in `.env` (`POSTGRES_PORT`, `POSTGRES_PASSWORD`, `PGADMIN_PORT`, …).
+Point the backend at the container in `server/src/Web/appsettings.Development.json`
+(copy `appsettings.Development.example.json`):
+
+```
+Host=localhost;Port=5433;Database=habit-tracker;Username=postgres;Password=123456
+```
+
+The database starts empty: the backend applies the migrations itself when it starts.
+
+### Seed data
+
+[`seed/habit-tracker-seed.sql`](./seed/habit-tracker-seed.sql) is a full dump (schema and data) of a
+database with three demo accounts: six weeks of habits and events for the first, and a squad all
+three belong to. Restore it into the running container:
+
+```bash
+docker exec -i habit_tracker_postgres psql -U postgres -d habit-tracker < seed/habit-tracker-seed.sql
+```
+
+PowerShell has no `<` redirection, and piping the file would re-encode its Vietnamese text, so
+copy it into the container instead (works in any shell):
+
+```bash
+docker cp seed/habit-tracker-seed.sql habit_tracker_postgres:/tmp/seed.sql
+docker exec habit_tracker_postgres psql -q -U postgres -d habit-tracker -f /tmp/seed.sql
+```
+
+The dump drops and recreates every table, so it can be run on an empty database or over an
+existing one. **It replaces whatever the database held.** Restart the backend afterwards.
+
+### Demo accounts
+
+| Email | Password | Display name | What it has |
+|---|---|---|---|
+| `demo@example.com` | `Demo!e018e637139a` | Minh Anh | Habits, events and history; leader of the squad "Nhóm IELTS 7.0" |
+| `demo2@example.com` | `Demo!e018e637139a` | Quốc Huy | Member of the squad |
+| `demo3@example.com` | `Demo!e018e637139a` | Thu Hà | Member of the squad |
+
+The history runs from 2 November to 14 December 2026, the day the dump was taken, so streaks
+counted from "today" shorten as time passes.
+
+
 ### 1. Start Backend .NET Service
 ```bash
 cd server
